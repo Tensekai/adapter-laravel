@@ -1,5 +1,5 @@
 """One binary, one host, one PDO pool; only the wire-wait toggle changes."""
-import contextlib, http.client, json, os, re, signal, socket, subprocess as sp, sys, time
+import base64, contextlib, http.client, json, os, re, signal, socket, subprocess as sp, sys, time
 from pathlib import Path
 
 binary, app, out = map(lambda p: Path(p).resolve(), sys.argv[1:])
@@ -12,8 +12,14 @@ def run(*args, timeout=15):
     return sp.check_output(args, text=True, timeout=timeout)
 
 service=os.environ["ISEKAI_MYSQL_SERVICE"]
-rsa=run("docker","exec",service,"cat","/var/lib/mysql/public_key.pem").strip()
-assert rsa.startswith("-----BEGIN PUBLIC KEY-----") and rsa.endswith("-----END PUBLIC KEY-----")
+# Match the green single-owner test: parse only the disposable service's
+# pinned public key, including a possible NUL suffix, and canonicalize it.
+raw=run("docker","exec",service,"cat","/var/lib/mysql/public_key.pem").replace("\x00","").strip()
+pem=re.fullmatch(r"-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+/=\s]+?)\s+-----END PUBLIC KEY-----",raw)
+assert pem, "Invalid disposable MySQL RSA public key"
+der=base64.b64decode("".join(pem.group(1).split()),validate=True)
+rsa=sp.run(["openssl","rsa","-pubin","-inform","DER","-pubout"],input=der,
+           capture_output=True,check=True,timeout=10).stdout.decode("ascii")
 def admin(sql):
     return run("docker","exec","-e","MYSQL_PWD=root-ci-password",service,
                "mysql","-uroot","-BN","-e",sql).strip()
