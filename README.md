@@ -2,7 +2,13 @@
 
 Experimental Laravel 13 adapter for Tensekai's opt-in native HTTP callback runtime. Requires PHP 8.5 or later. This extraction preserves the request lifecycle and the existing native registration contract; it is not the CI-only K128 benchmark fixture or a production readiness claim.
 
-## Install an untagged checkout
+## Intended production setup (not available in this checkout)
+
+Install the Laravel adapter and set `isekai=true` in the application's `Madosho`. That is the only application-level Isekai opt-in: no `warm` or `sandbox` flag. Tensekai qualifies the app and the neutral bootstrap before activating Isekai. If the app is not qualified, requests that have not started use Classic; an already-dispatched request is never replayed.
+
+This checkout is the extracted callback prototype. It does **not** connect Madosho to the qualified Laravel worker or reproduce the historical K128 benchmark. The callback example below is for development only, not the production installation.
+
+## Test an untagged callback checkout
 
 This package is not yet published on Packagist. Clone this repository next to your Laravel app, then run from the app:
 
