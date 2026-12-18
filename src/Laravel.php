@@ -35,9 +35,8 @@ final class Laravel
             Application::setInstance($app);
             Facade::clearResolvedInstances();
             Facade::setFacadeApplication($app);
-            $app->instance('request', Request::create('http://localhost/'));
-            $kernel = $app->make(Kernel::class);
-            $kernel->bootstrap();
+            $kernel = Lifecycle::bootstrap($app, Request::create('http://localhost/'));
+            Lifecycle::materializeNeutralServices($app);
             return [$app, $kernel];
         });
 
@@ -61,8 +60,7 @@ final class Laravel
         $level = ob_get_level();
         ob_start();
         try {
-            $response = $kernel->handle($request);
-            $kernel->terminate($request, $response);
+            [$response] = Lifecycle::dispatch($kernel, $request);
             if ($response instanceof StreamedResponse || $response instanceof BinaryFileResponse
                 || $request->hasSession() || session_status() === PHP_SESSION_ACTIVE) {
                 throw new \RuntimeException('Response requires the Classic lifecycle');

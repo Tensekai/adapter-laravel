@@ -1,0 +1,4 @@
+# Laravel package benchmark
+Uses the exact public competitor reference engine b16aaffb23763a8e4a4f1a7e43b51a9831d6b49c and its historical Laravel lock, SDK and PGO/ThinLTO build. The original and Composer-installed adapter arms are interleaved with pinned FrankenPHP Worker and Cairo World on one runner. Keeps the original HTTP corpus, qualification gates, profile and C1/C64 loads; the reported pass criterion is median paired C64 throughput above both worker references. C1 is reported separately.
+
+The candidate runs the package's shared Laravel bootstrap, dispatch, terminate and neutral-service methods. The original benchmark still owns the test routes, neutral probe inputs, buffered transport, verified snapshot and timing. This is a benchmark of the packaged Laravel lifecycle, not a test of a production Madosho deployment or the front-controller SAPI entrypoint. Do not use the separate final-config run's 35k figure as a competitor baseline.
