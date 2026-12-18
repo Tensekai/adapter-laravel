@@ -2,7 +2,7 @@ name: Laravel Octane MySQL transport comparison
 on:
   push:
     branches: [benchmark/laravel-mysql]
-    paths: ['.github/workflows/octane-mysql-transport.yml']
+    paths: ['.github/workflows/octane-mysql-transport.yml', 'benchmarks/compare-octane-mysql-transport.py']
   workflow_dispatch:
 permissions:
   contents: read

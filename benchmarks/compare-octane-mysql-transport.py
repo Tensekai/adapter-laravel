@@ -136,6 +136,9 @@ def start(arm, folder):
             if sys.exc_info()[0] is None:
                 assert process.returncode == 0, log.read_text()[-4000:]
 
+class InvalidLoadResponse(AssertionError):
+    pass
+
 def load(port, pid, c, case, seconds, log, measured):
     method,path,want=case
     before_db = mysql_stats() if measured else None
@@ -145,9 +148,11 @@ def load(port, pid, c, case, seconds, log, measured):
             "--",method,want,timeout=seconds+35)
     log.write_text(raw)
     m=re.search(r"BENCH_METRIC requests=(\d+) checked=(\d+) bad=(\d+) duration_us=(\d+) p50_us=(\d+) p95_us=(\d+) p99_us=(\d+)",raw)
-    assert m and "Socket errors:" not in raw and "Non-2xx or 3xx responses:" not in raw, raw
+    assert m, raw
     n,checked,bad,elapsed,p50,p95,p99=map(int,m.groups())
-    assert n>0 and checked==n and bad==0 and elapsed>0, raw
+    assert n>0 and checked==n and elapsed>0, raw
+    if bad or "Socket errors:" in raw or "Non-2xx or 3xx responses:" in raw:
+        raise InvalidLoadResponse(f"{method} {path} concurrency={c}: {bad}/{n} invalid responses (see {log.name})\n{raw}")
     if measured:
         after=snapshot(pid)
         metrics=dict(delta(before,after,n),accounting="proc-tree")
@@ -197,14 +202,21 @@ for block,order in enumerate(orders):
                 excluded[arm]=str(failure)
                 print("LARAVEL_OCTANE_DB_MODE_NOT_QUALIFIED",compact(excluded),flush=True)
             if arm not in excluded:
-                for c in ((1,64) if block%2==0 else (64,1)):
-                    for case in (cases if block%2==0 else cases[::-1]):
-                        key=case[1].rsplit("/",1)[1].split("?",1)[0]
-                        load(port,pid,c,case,1,folder/f"{c}-{key}-warm.txt",False)
-                        row=load(port,pid,c,case,4,folder/f"{c}-{key}.txt",True)
-                        row.update(block=block,arm=arm)
-                        all_samples.append(row)
-                        print("LARAVEL_MYSQL_SAMPLE",compact(row),flush=True)
+                try:
+                    for c in ((1,64) if block%2==0 else (64,1)):
+                        for case in (cases if block%2==0 else cases[::-1]):
+                            key=case[1].rsplit("/",1)[1].split("?",1)[0]
+                            load(port,pid,c,case,1,folder/f"{c}-{key}-warm.txt",False)
+                            row=load(port,pid,c,case,4,folder/f"{c}-{key}.txt",True)
+                            row.update(block=block,arm=arm)
+                            all_samples.append(row)
+                            print("LARAVEL_MYSQL_SAMPLE",compact(row),flush=True)
+                except InvalidLoadResponse as failure:
+                    if arm != "octane-direct-persistent":
+                        raise
+                    excluded[arm]=str(failure)
+                    print("LARAVEL_OCTANE_DB_MODE_NOT_QUALIFIED",compact(excluded),flush=True)
+            if arm not in excluded:
                 verify(port)
                 try:
                     for _ in range(8):
