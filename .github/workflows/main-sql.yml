@@ -2,7 +2,7 @@ name: Laravel SQL on Tensekai main
 on:
   push:
     branches: [benchmark/laravel-mysql]
-    paths: ['.github/workflows/main-sql.yml', 'benchmarks/main-sql.py']
+    paths: ['.github/workflows/main-sql.yml', 'benchmarks/main-sql.py', 'src/**', 'composer.json']
   workflow_dispatch:
 permissions:
   contents: read
