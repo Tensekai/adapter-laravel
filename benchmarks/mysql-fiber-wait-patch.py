@@ -49,10 +49,13 @@ replace("native/mysqlnd_bridge.c",
 extern int pr_mysql_native_wait_probe(void *);
 extern void pr_mysql_native_wait_cancel(void *);
 
+static _Thread_local int mysql_wait_allowed;
+void pr_mysql_wait_scope(int allowed){mysql_wait_allowed=allowed;}
+
 static ssize_t native_read(php_stream *s,char *p,size_t n) {
     const char *ci=getenv("GITHUB_ACTIONS"), *probe=getenv("SAKER_FIXTURE_MYSQL_WAIT_PROBE");
     // Only a disposable Fixed32 gate enables this; scheduler keeps TSRM/lease on the owner.
-    if(n && ci && !strcmp(ci,"true") && probe && !strcmp(probe,"1")
+    if(n && mysql_wait_allowed && !EG(exception) && ci && !strcmp(ci,"true") && probe && !strcmp(probe,"1")
         && EG(active_fiber) && !zend_fiber_switch_blocked()){
         while(pr_mysql_native_wait_probe(s->abstract)){
             zval delay, resumed;
@@ -97,3 +100,15 @@ replace("experiments/isekai-tsrm/sync-mysql-client.py",
                         assert not fast_first and elapsed>=0.60 and fast['pid']==slow_id,(fast,slow_id,elapsed)
                     print(f'ISEKAI_MYSQL_WIRE_FIBER_PROOF enabled={wait_probe} fast_first={fast_first} fast_ms={elapsed*1000:.1f}',flush=True)
 """)
+
+# PDO in a finally/destructor may perform MySQL IO while a cancelled Fiber
+# unwinds. Do not yield during that unwind (nor outside the active dispatch).
+replace("native/bridge.c",
+        "static int pr_fixed32_warm_step(pr_fixed32_slot *s,int start,int cancel){",
+        "extern void pr_mysql_wait_scope(int allowed);\\nstatic int pr_fixed32_warm_step(pr_fixed32_slot *s,int start,int cancel){")
+replace("native/bridge.c",
+        'F32_CHECK(!zend_fiber_switch_blocked()&&!EG(current_execute_data),"warm owner fiber boundary");',
+        'F32_CHECK(!zend_fiber_switch_blocked()&&!EG(current_execute_data),"warm owner fiber boundary");\\n    pr_mysql_wait_scope(!cancel);')
+replace("native/bridge.c",
+        '} zend_catch { F32_CHECK(0,"warm dispatch bailout"); } zend_end_try();',
+        '} zend_catch { F32_CHECK(0,"warm dispatch bailout"); } zend_end_try();\\n    pr_mysql_wait_scope(0);')
