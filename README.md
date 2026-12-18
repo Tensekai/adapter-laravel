@@ -1,39 +1,23 @@
 # Tensekai Laravel adapter
 
-Experimental Laravel 13 adapter for Tensekai's opt-in native HTTP callback runtime. Requires PHP 8.5 or later. This extraction preserves the request lifecycle and the existing native registration contract; it is not the CI-only K128 benchmark fixture or a production readiness claim.
+Standalone Composer adapter for Laravel 13 and PHP 8.5+. This integration branch defines the intended release interface. It is not yet qualified end to end against the production gateway.
 
-## Intended production setup (not available in this checkout)
+## Application setup
 
-Install the Laravel adapter and set `isekai=true` in the application's `Madosho`. That is the only application-level Isekai opt-in: no `warm` or `sandbox` flag. Tensekai qualifies the app and the neutral bootstrap before activating Isekai. If the app is not qualified, requests that have not started use Classic; an already-dispatched request is never replayed.
-
-This checkout is the extracted callback prototype. It does **not** connect Madosho to the qualified Laravel worker or reproduce the historical K128 benchmark. The callback example below is for development only, not the production installation.
-
-## Test an untagged callback checkout
-
-This package is not yet published on Packagist. Clone this repository next to your Laravel app, then run from the app:
-
-~~~sh
-composer config repositories.tensekai-laravel path ../adapter-laravel
-composer require tensekai/adapter-laravel:dev-main
-~~~
-
-In `public/index.php`, after Composer autoload and before bootstrapping the framework:
+1. Install `tensekai/adapter-laravel`.
+2. Add `isekai=true` to the **application's** `Madosho`, in the configured Laravel root (normally the directory containing `composer.json` and `bootstrap/app.php`). Do not put it in the public document root. The package does not create or bundle a Madosho.
+3. After Composer autoload in the configured front controller, and before Laravel's normal request-handling code, add:
 
 ~~~php
-if (\Tensekai\Adapters\Laravel\Laravel::serve(
-    fn () => require __DIR__.'/../bootstrap/app.php'
-)) {
-    return;
-}
-// Keep the existing Laravel entrypoint unchanged below.
+if (\Tensekai\Adapters\Laravel\Laravel::serve(fn () => require $appRoot.'/bootstrap/app.php')) return;
 ~~~
 
-Without the native callback API, registration returns false and Laravel's normal entrypoint continues. The default keeps an application per request. Resident (`warm: true`) and Octane-backed sandbox (`sandbox: true`) are explicit experimental opt-ins, not general-purpose process isolation. Sandbox requires a compatible Octane 2.x installation and its registered service provider; do not run the Octane HTTP worker as well.
+`$appRoot` is the Laravel root, not the webroot or working directory. For the usual `public/index.php` layout, replace it with `dirname(__DIR__)`. A front controller in another directory uses the actual configured application path. Keep the regular Laravel entrypoint below this line for Classic.
 
-Only audited, buffered endpoints are candidates. Keep sessions, uploads, streams and binary responses on Classic. Do not replay failed requests or bypass request cleanup. Do not reuse this adapter's smoke-test results as evidence of benchmark parity or application-specific isolation.
+The same source declaration is used for Classic and Isekai. No `warm`, `sandbox` or runtime flags are passed at the application level. A compatible Tensekai gateway qualifies the entrypoint and chooses the mode. In a verified Isekai worker the entrypoint (including Composer autoload) and neutral application bootstrap run before the snapshot is sealed. The worker dispatches subsequent requests through the registered handler, not the front controller. In Classic, Laravel owns its normal request lifecycle.
 
-## Validation and provenance
+## Verification boundary
 
-`composer install`, then `composer test`. The standalone check verifies autoloading and fallback without Tensekai. Full lifecycle and performance still require the native engine and application-specific tests. The original copy in the engine has not been removed.
+The package check covers API shape and fallback on stock PHP. The engine must still recognize and qualify the Composer-loaded entrypoint, provide the native callbacks in its verified worker, and route only supported requests. Sessions, uploads, streamed/binary responses and incompatible applications must stay on Classic. No failed native dispatch is replayed. The historical K128 benchmark used a CI fixture, not this Composer package; rerun matched gates before quoting those numbers for this installation.
 
-Source: [Tensekai/Tensekai at 7ea1e32](https://github.com/Tensekai/Tensekai/tree/7ea1e32bbbefa31454fbff0db25255ae8b5fab1c/adapters/php). Extracted `Laravel.php`, `LaravelSandbox.php` and the accompanying HTTP bridge with a package-specific namespace to avoid conflicts with the bundled adapter. MIT license.
+The original bundled callback adapter remains in the engine while this path is qualified; this branch is not a Packagist release. Source attribution and license are retained.
