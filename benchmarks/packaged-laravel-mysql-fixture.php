@@ -4,6 +4,9 @@ use Illuminate\Http\Request;
 use Tensekai\Adapters\Laravel\Lifecycle;
 if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('SAKER_FIXTURE_DB') !== '1') throw new RuntimeException('CI fixture only');
 $root=getenv('TENSEI_APP');
+if ($root === false || $root === '' || !is_file($root.'/vendor/autoload.php') || !is_file($root.'/bootstrap/app.php')) {
+    throw new RuntimeException('TENSEI_APP must point at the exported Laravel application');
+}
 require $root.'/vendor/autoload.php';
 if (!\Composer\InstalledVersions::isInstalled('tensekai/adapter-laravel')) {
     throw new RuntimeException('Packaged candidate not installed');

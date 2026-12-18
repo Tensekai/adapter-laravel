@@ -2,7 +2,7 @@ name: Laravel native MySQL qualification
 on:
   push:
     branches: [benchmark/laravel-mysql]
-    paths: ['.github/workflows/mysql.yml']
+    paths: ['.github/workflows/mysql.yml', 'benchmarks/mysql-gate.py', 'benchmarks/packaged-laravel-mysql-fixture.php']
   workflow_dispatch:
 permissions:
   contents: read

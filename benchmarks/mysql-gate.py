@@ -3,6 +3,8 @@
 import contextlib,http.client,json,os,pathlib,re,signal,socket,subprocess as sp,sys,time
 binary,php,app,fixture,out=map(lambda p:pathlib.Path(p).resolve(),sys.argv[1:])
 assert os.environ.get('GITHUB_ACTIONS')=='true'
+for p in (app/'vendor/autoload.php',app/'bootstrap/app.php',fixture):
+    if not p.is_file():raise FileNotFoundError(f'Laravel qualification input: {p}')
 out.mkdir(parents=True,exist_ok=True)
 ini=out/'php.ini'
 ini.write_text('opcache.enable=1\nopcache.enable_cli=1\nopcache.jit=tracing\nopcache.jit_buffer_size=128M\nrealpath_cache_size=0\nvariables_order=GPCS\ndisplay_errors=0\nlog_errors=1\n')
@@ -55,7 +57,7 @@ with server('classic',lambda port:[str(php),'-c',str(ini),'-S',f'127.0.0.1:{port
     if json.loads(call(p,'POST','/__db_rollback')).get('rollback') is not True:raise AssertionError('Classic rollback')
     empty()
 for label,settings in [('isekai-direct',{}),('isekai-native-pool',pool)]:
-    settings=dict(env,**settings,TENSEI_BOOTSTRAP=str(fixture),TENSEI_RESET_MODE='tracked-verified',TENSEI_TRACKED_EPOCH='128',TENSEI_SCAN_VEC='128',TENSEI_NATIVE_PREFIX='all',TENSEI_MAP_COPY='block256',SAKER_EXPERIMENTAL_FIXED32_ACCELERATOR='1')
+    settings=dict(env,**settings,TENSEI_BOOTSTRAP=str(fixture),TENSEI_APP=str(app),TENSEI_RESET_MODE='tracked-verified',TENSEI_TRACKED_EPOCH='128',TENSEI_SCAN_VEC='128',TENSEI_NATIVE_PREFIX='all',TENSEI_MAP_COPY='block256',SAKER_EXPERIMENTAL_FIXED32_ACCELERATOR='1')
     with server(label,lambda port:[str(binary),str(port),str(ini),'1'],settings) as p:
         for _ in range(44):
             for method,path,_ in cases:
