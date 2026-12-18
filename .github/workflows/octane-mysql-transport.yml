@@ -1,0 +1,209 @@
+name: Laravel Octane MySQL transport comparison
+on:
+  push:
+    branches: [benchmark/laravel-mysql]
+    paths: ['.github/workflows/octane-mysql-transport.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PHP_INI_SCAN_DIR: ''
+      PHRUNNER_BENCH_DSN: 'mysql:host=127.0.0.1;port=13306;dbname=phrunner_ci;charset=utf8mb4'
+      PHRUNNER_BENCH_USER: phrunner_ci
+      PHRUNNER_BENCH_PASSWORD: phrunner-ci-test-only
+      PHRUNNER_BENCH_SEED: disposable-only
+      PHRUNNER_BENCH_PERSISTENT: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Tensekai/Tensekai
+          ref: 7ea1e32bbbefa31454fbff0db25255ae8b5fab1c
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: _adapter
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tensei-z29-laravel
+          path: pinned-laravel
+          github-token: ${{ github.token }}
+          repository: Tensekai/Tensekai
+          run-id: 49773405544
+      - name: Install build and link dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential pkg-config bison re2c libxml2-dev libonig-dev libpng-dev zlib1g-dev libcurl4-openssl-dev
+      - uses: actions/cache/restore@v4
+        id: sdk
+        with:
+          path: ${{ runner.temp }}/laravel-php
+          key: laravel-mysql-php-sdk-v2-${{ runner.arch }}-7ea1e32-8.5.13
+      - name: Build pinned PHP SDK with mysqlnd
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          engine="$PWD"
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' -fsSLo php.tar.xz --retry 3 https://www.php.net/distributions/php-8.5.13.tar.xz
+          echo '607602acaf0c3061818e9916ec44a058e8b3d43959a83862b9cd3ec7bf5b785f  php.tar.xz' | sha256sum -c -
+          tar -xf php.tar.xz
+          cd php-8.5.13
+          python3 "$engine/experiments/isekai-tsrm/patch.py" "$PWD"
+          python3 "$engine/experiments/isekai-memory/patch.py" "$PWD"
+          python3 "$engine/scripts/patch-mysqlnd-handle.py" "$PWD"
+          ./configure --prefix="$RUNNER_TEMP/laravel-php" --disable-all --enable-cli --disable-cgi --disable-phpdbg --enable-zts --enable-embed=static --enable-session --enable-filter --enable-fileinfo --enable-ctype --enable-tokenizer --enable-mbstring --enable-gd --with-iconv --with-libxml --enable-simplexml --enable-dom --enable-xml --with-zlib --with-curl --enable-pdo --with-pdo-mysql=mysqlnd --with-mysqli=mysqlnd --enable-phar --with-openssl --without-pear
+          make -j"$(nproc)" > "$RUNNER_TEMP/php-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/php-build.log"; exit 1; }
+          make install
+          "$RUNNER_TEMP/laravel-php/bin/php" -n --ri fileinfo >/dev/null
+      - uses: actions/cache/save@v4
+        if: steps.sdk.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/laravel-php
+          key: ${{ steps.sdk.outputs.cache-primary-key }}
+      - name: Install package and export the exact Laravel app
+        run: |
+          set -euo pipefail
+          php="$RUNNER_TEMP/laravel-php/bin/php"
+          mkdir -p "$RUNNER_TEMP/laravel-vendor" results
+          export COMPOSER_CACHE_DIR="$RUNNER_TEMP/composer-cache"
+          vendor="$RUNNER_TEMP/laravel-vendor"
+          printf '%s\n' '{"name":"saker/laravel-transfer-fixture","require":{"laravel/framework":"^13.0"},"config":{"platform":{"php":"8.5.13"}}}' > "$vendor/composer.json"
+          cp pinned-laravel/laravel-composer.lock "$vendor/composer.lock"
+          cp "$vendor/composer.lock" results/baseline-composer.lock
+          composer="$(command -v composer)"
+          "$php" -n "$composer" --working-dir="$vendor" config repositories.adapter path "$PWD/_adapter"
+          "$php" -n "$composer" --working-dir="$vendor" require 'tensekai/adapter-laravel:@dev' --no-update --no-interaction
+          "$php" -n "$composer" --working-dir="$vendor" update tensekai/adapter-laravel --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist
+          cp "$vendor/composer.lock" results/package-composer.lock
+          python3 - <<'PY'
+          import json,pathlib
+          def deps(path):
+              return {m['name']:m for m in json.loads(pathlib.Path(path).read_text())['packages']}
+          old=deps('results/baseline-composer.lock')
+          new=deps('results/package-composer.lock')
+          assert set(new)==set(old)|{'tensekai/adapter-laravel'}
+          for name in old:
+              assert all(new[name].get(k)==old[name].get(k) for k in ('version','source','dist')),name
+          PY
+          python3 tests/laravel_native_lifecycle.py --vendor "$vendor/vendor" --export-app "$RUNNER_TEMP/laravel-app" --output results/fixture
+          python3 - "$RUNNER_TEMP/laravel-app/vendor/tensekai/adapter-laravel/src" "$PWD/_adapter/src" <<'PY'
+          import hashlib, pathlib, sys
+          def source_hashes(root):
+              return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in root.rglob('*.php') if p.is_file()}
+          snapshot, checkout = map(lambda p: source_hashes(pathlib.Path(p)), sys.argv[1:])
+          if not checkout or snapshot != checkout:
+              raise SystemExit('Exported Composer adapter sources differ from the checked-out package')
+          PY
+          "$php" -n -r 'require $argv[1]."/vendor/autoload.php"; $expected=realpath($argv[1]."/vendor/tensekai/adapter-laravel/src/Lifecycle.php"); $loaded=(new \ReflectionClass(\Tensekai\Adapters\Laravel\Lifecycle::class))->getFileName(); if (!\Composer\InstalledVersions::isInstalled("tensekai/adapter-laravel") || !$expected || realpath($loaded) !== $expected) {fwrite(STDERR, "Unexpected Laravel adapter source: ".$loaded.PHP_EOL); exit(1);}' "$RUNNER_TEMP/laravel-app"
+      - name: Build native physical MySQL gateway
+        run: |
+          set -euo pipefail
+          root="$PWD/experiments/isekai-memory"
+          python3 "$root/arena-capacity-patch.py" "$root/probe.c"
+          python3 "$root/native-mysql-gateway-patch.py" "$PWD" "$root"
+          python3 - "$root/http/src/main.rs" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          s=p.read_text()
+          old='uri.starts_with("/probe")||uri.starts_with("/__sandbox/")||uri=="/__jit"'
+          extra='|| (std::env::var("GITHUB_ACTIONS").as_deref()==Ok("true") && std::env::var("SAKER_FIXTURE_DB").as_deref()==Ok("1") && matches!((parts.method.as_str(), parts.uri.path()), ("GET","/db/user" | "/db/search") | ("POST","/db/crud" | "/__db_rollback" | "/__db_pool_isolation")))'
+          if s.count(old)!=1:
+              raise SystemExit("MySQL loopback fixture route allowlist anchor mismatch")
+          p.write_text(s.replace(old,old+extra,1))
+          PY
+          export PHP_CONFIG="$RUNNER_TEMP/laravel-php/bin/php-config" CARGO_TARGET_DIR="$RUNNER_TEMP/laravel-target"
+          export CFLAGS="-O2 -fno-lto -DTENSEI_ARENA_MIB=256" CARGO_PROFILE_RELEASE_LTO=thin
+          manifest="$root/http/Cargo.toml"
+          cargo generate-lockfile --manifest-path "$manifest"
+          cp "$root/http/Cargo.lock" results/pool-Cargo.lock
+          cargo build --locked --release --manifest-path "$manifest"
+      - name: Start and seed disposable MySQL
+        run: |
+          set -euo pipefail
+          docker run -d --name saker-fixture-mysql --network host \
+            -e MYSQL_ROOT_PASSWORD=phrunner-ci-root-only -e MYSQL_DATABASE=phrunner_ci \
+            -e MYSQL_USER=phrunner_ci -e MYSQL_PASSWORD=phrunner-ci-test-only \
+            mysql:8.4.13 --bind-address=127.0.0.1 --port=13306 --mysqlx=OFF
+          for i in $(seq 1 90); do
+            if docker exec saker-fixture-mysql mysql -N -B -h127.0.0.1 -P13306 -uphrunner_ci -pphrunner-ci-test-only phrunner_ci -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec saker-fixture-mysql mysql -N -B -h127.0.0.1 -P13306 -uphrunner_ci -pphrunner-ci-test-only phrunner_ci -e 'SELECT VERSION(),@@innodb_flush_log_at_trx_commit,@@sync_binlog' > results/mysql-settings.txt
+          "$RUNNER_TEMP/laravel-php/bin/php" -n applications/mysql-benchmark/seed.php
+      - name: Prove Laravel SQL parity, K128 restore and native reuse
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          if ! python3 -u _adapter/benchmarks/mysql-gate.py \
+              "$RUNNER_TEMP/laravel-target/release/tensei-http-probe" "$RUNNER_TEMP/laravel-php/bin/php" \
+              "$RUNNER_TEMP/laravel-app" _adapter/benchmarks/packaged-laravel-mysql-fixture.php results/mysql; then
+            for f in results/mysql/*.log; do [ ! -f "$f" ] || tail -n 35 "$f"; done
+            exit 1
+          fi
+      - name: Capture benchmark environment
+        run: |
+          uname -a > results/host.txt
+          lscpu >> results/host.txt
+          free -h >> results/host.txt
+          git rev-parse HEAD > results/engine-commit.txt
+          git -C _adapter rev-parse HEAD > results/adapter-commit.txt
+          "$RUNNER_TEMP/laravel-php/bin/php" -n -v > results/tensekai-php.txt
+          sha256sum "$RUNNER_TEMP/laravel-php/bin/php" "$RUNNER_TEMP/laravel-target/release/tensei-http-probe" > results/native-build.txt
+          sudo apt-get install -y wrk
+      - name: Export Octane candidate with unchanged Laravel dependencies
+        run: |
+          set -euo pipefail
+          php="$RUNNER_TEMP/laravel-php/bin/php"
+          composer="$(command -v composer)"
+          vendor="$RUNNER_TEMP/laravel-vendor"
+          "$php" -n "$composer" --working-dir="$vendor" require laravel/octane:2.28.0 --no-update --no-interaction
+          "$php" -n "$composer" --working-dir="$vendor" update laravel/octane --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist
+          "$php" -n "$composer" --working-dir="$vendor" check-platform-reqs --no-dev
+          cp "$vendor/composer.lock" results/octane-composer.lock
+          python3 tests/laravel_native_lifecycle.py --vendor "$vendor/vendor" --export-app "$RUNNER_TEMP/candidate-mysql-app" --output results/octane-fixture
+          diff -qr "$RUNNER_TEMP/candidate-mysql-app/vendor/tensekai/adapter-laravel/src" "$PWD/_adapter/src"
+          python3 - "$RUNNER_TEMP/candidate-mysql-app/config/database.php" <<'PY'
+          import pathlib,sys,json
+          def packages(path):
+              return {m["name"]:m for m in json.loads(pathlib.Path(path).read_text())["packages"]}
+          base=packages("results/baseline-composer.lock")
+          octane=packages("results/octane-composer.lock")
+          assert all(octane.get(p)==m for p,m in base.items()),"Laravel lock changed"
+          assert octane["laravel/octane"]["version"].lstrip("v")=="2.28.0"
+          p=pathlib.Path(sys.argv[1])
+          before,split,mysql=p.read_text().partition("'mysql'=>[")
+          old="PDO::ATTR_PERSISTENT=>false,"
+          assert split and mysql.count(old)==1
+          p.write_text(before+split+mysql.replace(old,"PDO::ATTR_PERSISTENT=>getenv('SAKER_FIXTURE_MYSQL_PDO_PERSISTENT')==='1',"))
+          PY
+          "$php" -n -l "$RUNNER_TEMP/candidate-mysql-app/config/database.php"
+      - name: Lint fixture and Octane bridge with the target PHP
+        run: |
+          "$RUNNER_TEMP/laravel-php/bin/php" -n -l _adapter/benchmarks/packaged-laravel-mysql-fixture.php
+          "$RUNNER_TEMP/laravel-php/bin/php" -n -l _adapter/benchmarks/isekai-octane-client.php
+      - name: Benchmark matched Laravel MySQL workloads
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          python3 -m py_compile _adapter/benchmarks/compare-octane-mysql-transport.py
+          if ! python3 -u _adapter/benchmarks/compare-octane-mysql-transport.py \
+            "$RUNNER_TEMP/laravel-target/release/tensei-http-probe" "$RUNNER_TEMP/candidate-mysql-app" \
+            results/compare; then
+            for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 25 "$f"; done
+            exit 1
+          fi
+      - if: always()
+        run: docker rm -f saker-fixture-mysql || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: laravel-octane-mysql-transport
+          path: results
+
