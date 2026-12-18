@@ -43,7 +43,7 @@ jobs:
         id: sdk
         with:
           path: ${{ runner.temp }}/laravel-php
-          key: laravel-mysql-php-sdk-v1-${{ runner.arch }}-7ea1e32-8.5.13
+          key: laravel-mysql-php-sdk-v2-${{ runner.arch }}-7ea1e32-8.5.13
       - name: Build pinned PHP SDK with mysqlnd
         if: steps.sdk.outputs.cache-hit != 'true'
         run: |
@@ -57,9 +57,10 @@ jobs:
           python3 "$engine/experiments/isekai-tsrm/patch.py" "$PWD"
           python3 "$engine/experiments/isekai-memory/patch.py" "$PWD"
           python3 "$engine/scripts/patch-mysqlnd-handle.py" "$PWD"
-          ./configure --prefix="$RUNNER_TEMP/laravel-php" --disable-all --enable-cli --disable-cgi --disable-phpdbg --enable-zts --enable-embed=static --enable-session --enable-filter --enable-ctype --enable-tokenizer --enable-mbstring --enable-gd --with-iconv --with-libxml --enable-simplexml --enable-dom --enable-xml --with-zlib --with-curl --enable-pdo --with-pdo-mysql=mysqlnd --with-mysqli=mysqlnd --enable-phar --with-openssl --without-pear
+          ./configure --prefix="$RUNNER_TEMP/laravel-php" --disable-all --enable-cli --disable-cgi --disable-phpdbg --enable-zts --enable-embed=static --enable-session --enable-filter --enable-fileinfo --enable-ctype --enable-tokenizer --enable-mbstring --enable-gd --with-iconv --with-libxml --enable-simplexml --enable-dom --enable-xml --with-zlib --with-curl --enable-pdo --with-pdo-mysql=mysqlnd --with-mysqli=mysqlnd --enable-phar --with-openssl --without-pear
           make -j"$(nproc)" > "$RUNNER_TEMP/php-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/php-build.log"; exit 1; }
           make install
+          "$RUNNER_TEMP/laravel-php/bin/php" -n --ri fileinfo >/dev/null
       - uses: actions/cache/save@v4
         if: steps.sdk.outputs.cache-hit != 'true'
         with:
