@@ -417,6 +417,19 @@ jobs:
           assert all(actual[k]==v for k,v in baseline.items())
           PY
           cp "$root/composer.lock" z2-results/packaged-composer.lock
+          # The original exporter copies vendor, it does not retain the source link.
+          # Refresh the exact exported application consumed by the benchmark.
+          test -f "$RUNNER_TEMP/laravel-app/vendor/autoload.php"
+          cp -a "$root/vendor/." "$RUNNER_TEMP/laravel-app/vendor/"
+          "$php" -n -r '
+            require $argv[1] . "/vendor/autoload.php";
+            $package = "tensekai/adapter-laravel";
+            if (!\Composer\InstalledVersions::isInstalled($package)) exit(1);
+            $source = realpath((new \ReflectionClass(\Tensekai\Adapters\Laravel\Lifecycle::class))->getFileName());
+            $expected = realpath($argv[2] . "/src/Lifecycle.php");
+            if ($source === false || $source !== $expected) exit(2);
+            echo "Packaged Laravel lifecycle verified in exported application", PHP_EOL;
+          ' "$RUNNER_TEMP/laravel-app" "$PWD/_adapter"
           cp _adapter/benchmarks/compare-packaged.py experiments/isekai-memory/compare-packaged.py
           "$php" -n -l _adapter/benchmarks/packaged-laravel-fixture.php
           python3 -m py_compile experiments/isekai-memory/compare-packaged.py
