@@ -105,10 +105,10 @@ replace("experiments/isekai-tsrm/sync-mysql-client.py",
 # unwinds. Do not yield during that unwind (nor outside the active dispatch).
 replace("native/bridge.c",
         "static int pr_fixed32_warm_step(pr_fixed32_slot *s,int start,int cancel){",
-        "extern void pr_mysql_wait_scope(int allowed);\\nstatic int pr_fixed32_warm_step(pr_fixed32_slot *s,int start,int cancel){")
+        "extern void pr_mysql_wait_scope(int allowed);\nstatic int pr_fixed32_warm_step(pr_fixed32_slot *s,int start,int cancel){")
 replace("native/bridge.c",
         'F32_CHECK(!zend_fiber_switch_blocked()&&!EG(current_execute_data),"warm owner fiber boundary");',
-        'F32_CHECK(!zend_fiber_switch_blocked()&&!EG(current_execute_data),"warm owner fiber boundary");\\n    pr_mysql_wait_scope(!cancel);')
+        'F32_CHECK(!zend_fiber_switch_blocked()&&!EG(current_execute_data),"warm owner fiber boundary");\n    pr_mysql_wait_scope(!cancel);')
 replace("native/bridge.c",
         '} zend_catch { F32_CHECK(0,"warm dispatch bailout"); } zend_end_try();',
-        '} zend_catch { F32_CHECK(0,"warm dispatch bailout"); } zend_end_try();\\n    pr_mysql_wait_scope(0);')
+        '} zend_catch { F32_CHECK(0,"warm dispatch bailout"); } zend_end_try();\n    pr_mysql_wait_scope(0);')
