@@ -147,12 +147,18 @@ def start(arm, folder):
                 cwd = cairo
             else:
                 settings = dict(neutral, **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
+                app_root = candidate
+                if arm == "isekai-internal":
+                    app_root = franken  # parity mode passes the identical, unmodified core fixture here
+                    settings.pop("SAKER_FIXTURE_PACKAGED")
+                    settings.update(SAKER_COMPARE_CALLBACK="1", SAKER_FIXTURE_LOCAL_APP="0",
+                                    ISEKAI_NATIVE_WARM="1", ISEKAI_NATIVE_HTTP_DIRECT="1")
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
-                               f'[application]\nroot={json.dumps(str(candidate))}\n'
+                               f'[application]\nroot={json.dumps(str(app_root))}\n'
                                f'[php]\nini={json.dumps(str(ini))}\npersistent=true\n')
                 args = [str(binary), "--config", str(cfg)]
-                cwd = candidate
+                cwd = app_root
             with log.open("wb") as fd:
                 process = sp.Popen(["taskset","-c",service,*args],cwd=cwd,env=settings,
                                      stdout=fd,stderr=sp.STDOUT)
@@ -217,6 +223,34 @@ def load(port, pid, c, case, seconds, log, measured):
         assert metrics["cpu_us_per_response"]>0, metrics
         return dict(path=path,c=c,requests=n,elapsed_us=elapsed,rps=n*1e6/elapsed,
                     p50_ms=p50/1000,p95_ms=p95/1000,p99_ms=p99/1000,**metrics)
+
+# No load or competitor builds: verify the ordinary Laravel SQL lifecycle
+# first, using an identical app and database on loopback HTTP for both arms.
+if os.environ.get("LARAVEL_SQL_PARITY") == "1":
+    result = {}
+    for arm in ("isekai-internal", "isekai-pool"):
+        folder = out / arm
+        folder.mkdir()
+        try:
+            with start(arm, folder) as (port, _):
+                for _ in range(5):
+                    verify(port)
+                    assert json.loads(call(port, "POST", "/__db_pool_isolation"))["clean"] is True
+                empty()
+            log = (folder / "server.log").read_text()
+            for marker in ("TENSEKAI_CORE_DEFAULT_ACTIVE source=native-adapter",
+                           "contexts_per_owner=32 mysql_fiber_wait=true", "k128=on",
+                           "ISEKAI_WARM_FIXED32_DRAINED"):
+                assert marker in log, marker
+            assert "SAKER_NATIVE_RECYCLE " not in log, "native lifecycle recycled a worker"
+            stats = re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true", log)
+            assert stats and int(stats[2]) > 0 and int(stats[3]) > 0 and int(stats[4]) == 0, "native pool reuse/cleanup not verified"
+            result[arm] = {"ok": True, "physical_leases_reused": int(stats[2]), "resets": int(stats[3])}
+        except (AssertionError, RuntimeError, OSError, ValueError, http.client.HTTPException, sp.SubprocessError) as exc:
+            result[arm] = {"ok": False, "reason": str(exc)[:400]}
+        print("LARAVEL_SQL_PARITY", arm, compact(result[arm]), flush=True)
+    (out / "parity.json").write_text(json.dumps(result, indent=2))
+    raise SystemExit(0 if all(item["ok"] for item in result.values()) else 1)
 
 arms = ("isekai-pool","franken-octane","cairo-world")
 orders = ((0,1,2),(1,2,0),(2,0,1))
