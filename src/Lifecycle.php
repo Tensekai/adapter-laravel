@@ -36,6 +36,7 @@ final class Lifecycle
         }
         foreach ([
             \Carbon\Carbon::class, \Carbon\CarbonImmutable::class, \Illuminate\Support\Carbon::class,
+            \Illuminate\Database\Connection::class, \Illuminate\Database\MySqlConnection::class,
             \Illuminate\Http\JsonResponse::class, \Symfony\Component\HttpFoundation\JsonResponse::class,
         ] as $class) {
             (new \ReflectionClass($class))->getStaticProperties();

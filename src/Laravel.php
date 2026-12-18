@@ -21,13 +21,20 @@ final class Laravel
         if (getenv('TENSEKAI_RUNTIME_MODE', true) !== 'isekai') {
             return false;
         }
-        foreach (['tensekai_once', 'tensekai_request'] as $hook) {
+        $hooks = ['tensekai_once', 'tensekai_request'];
+        if (PHP_SAPI === 'phrunner' && !function_exists($hooks[0])) {
+            // The consolidated embedded SAPI still exports the legacy names.
+            // Both must be internal and the administrator must select Isekai.
+            $hooks = ['phrunner_run_once', 'phrunner_on_request'];
+        }
+        foreach ($hooks as $hook) {
             if (!function_exists($hook) || !(new \ReflectionFunction($hook))->isInternal()) {
                 return false;
             }
         }
+        [$once, $register] = $hooks;
 
-        [$app, $kernel] = \tensekai_once(static function () use ($factory): array {
+        [$app, $kernel] = $once(static function () use ($factory): array {
             $app = $factory();
             if (!$app instanceof Application) {
                 throw new \UnexpectedValueException('Expected a Laravel application from bootstrap');
@@ -40,7 +47,7 @@ final class Laravel
             return [$app, $kernel];
         });
 
-        \tensekai_request(static function () use ($app, $kernel): void {
+        $register(static function () use ($app, $kernel): void {
             self::handle($app, $kernel);
         }, true);
         return true;
