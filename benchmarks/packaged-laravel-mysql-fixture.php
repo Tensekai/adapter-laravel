@@ -4,21 +4,38 @@ use Illuminate\Http\Request;
 use Tensekai\Adapters\Laravel\Lifecycle;
 if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('SAKER_FIXTURE_DB') !== '1') throw new RuntimeException('CI fixture only');
 $root=getenv('TENSEI_APP');
-if ($root === false || $root === '' || !is_file($root.'/vendor/autoload.php') || !is_file($root.'/bootstrap/app.php')) {
-    throw new RuntimeException('TENSEI_APP must point at the exported Laravel application');
-}
 require $root.'/vendor/autoload.php';
 if (!\Composer\InstalledVersions::isInstalled('tensekai/adapter-laravel')) {
     throw new RuntimeException('Packaged candidate not installed');
 }
-$app=require $root.'/bootstrap/app.php';
-$app->instance('fixture.boot',bin2hex(random_bytes(8)));
-$app->instance('fixture.autoload',bin2hex(random_bytes(8)));
-$app->scoped('fixture.scope',static fn()=>request()->header('X-Fixture-Identity'));
-$kernel=Lifecycle::bootstrap($app,Request::create('/'));
+$GLOBALS['tensei_laravel_octane'] = null;
+if (getenv('SAKER_ISEKAI_OCTANE') === '1') {
+    $version = ltrim(\Composer\InstalledVersions::getPrettyVersion('laravel/octane') ?? '', 'v');
+    if ($version !== '2.28.0' || getenv('SAKER_COMPARE_OCTANE') !== '1') {
+        throw new RuntimeException('Expected pinned Octane and active service provider');
+    }
+    require __DIR__.'/isekai-octane-client.php';
+    $worker = new \Laravel\Octane\Worker(
+        new \Laravel\Octane\ApplicationFactory($root),
+        new IsekaiOctaneFixtureClient(),
+    );
+    $worker->boot();
+    $app = $worker->application();
+    if (!$app->getProvider(\Laravel\Octane\OctaneServiceProvider::class)) {
+        throw new RuntimeException('Octane provider did not boot');
+    }
+    $GLOBALS['tensei_laravel_octane'] = $worker;
+    error_log('LARAVEL_ISEKAI_OCTANE_BOOT '.$version);
+    unset($worker, $version);
+} else {
+    $app=require $root.'/bootstrap/app.php';
+    $app->instance('fixture.boot',bin2hex(random_bytes(8)));
+    $app->instance('fixture.autoload',bin2hex(random_bytes(8)));
+    $app->scoped('fixture.scope',static fn()=>request()->header('X-Fixture-Identity'));
+    $GLOBALS['tensei_laravel_kernel']=Lifecycle::bootstrap($app,Request::create('/'));
+}
 $GLOBALS['tensei_laravel_app']=$app;
-$GLOBALS['tensei_laravel_kernel']=$kernel;
-unset($app,$kernel,$root);
+unset($app,$root);
 function tensei_http_dispatch(string $method,string $uri,string $body,array $headers):array{
     $server=['SERVER_PROTOCOL'=>'HTTP/1.1','SERVER_NAME'=>'localhost','SERVER_PORT'=>80,'HTTP_HOST'=>'localhost','REMOTE_ADDR'=>'127.0.0.1','HTTP_ACCEPT'=>'application/json'];
     $cookies=[];$form=[];
@@ -33,6 +50,24 @@ function tensei_http_dispatch(string $method,string $uri,string $body,array $hea
     }
     if($method==='POST'&&str_starts_with($server['CONTENT_TYPE']??'','application/x-www-form-urlencoded'))parse_str($body,$form);
     $request=Request::create($uri,$method,$form,$cookies,[],$server,$body);
+    $worker = $GLOBALS['tensei_laravel_octane'];
+    if ($worker !== null) {
+        $context = new \Laravel\Octane\RequestContext(['request' => $request]);
+        [$request, $context] = app(\Laravel\Octane\Contracts\Client::class)->marshalRequest($context);
+        try {
+            $worker->handle($request, $context);
+            if (isset($context->data['error'])) throw $context->data['error'];
+            return $context->data['result'] ?? throw new RuntimeException('Octane sent no response');
+        } finally {
+            unset($context, $request);
+            try {
+                $worker->operationReleased();
+            } finally {
+                // Octane owns Laravel's reset. Never remove the existing SQL lease cleanup.
+                Lifecycle::releaseDatabase($worker->application());
+            }
+        }
+    }
     $kernel=$GLOBALS['tensei_laravel_kernel'];
     try {
         [$response]=Lifecycle::dispatch($kernel,$request);
