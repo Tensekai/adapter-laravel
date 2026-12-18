@@ -174,10 +174,18 @@ def mysql_stats():
     assert "Connections" in stats, stats
     return stats
 
-arms = ("octane-native-pool","octane-direct","octane-direct-persistent")
-orders = ((0,1,2),(1,2,0),(2,0,1))
+# The persistent PDO experiment exhausted MySQL connections in run 50237735900.
+# Leave it out of the qualified comparison; a future diagnostic may opt in.
+include_persistent = os.environ.get("OCTANE_BENCH_EXPERIMENTAL_PERSISTENT") == "1"
+arms = ("octane-native-pool","octane-direct")
+orders = ((0,1),(1,0),(0,1),(1,0))
+if include_persistent:
+    arms += ("octane-direct-persistent",)
+    orders = ((0,1,2),(1,2,0),(2,0,1))
 all_samples=[]
-excluded={}
+excluded={} if include_persistent else {
+    "octane-direct-persistent": "Not rerun: HTTP errors under load and MySQL 1040 (too many connections) in GitHub Actions run 50237735900.",
+}
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
                                            "available":cpus,"orders":orders},indent=2))
 for block,order in enumerate(orders):
@@ -227,7 +235,7 @@ for block,order in enumerate(orders):
                     excluded[arm]=str(failure)
                     print("LARAVEL_OCTANE_DB_MODE_NOT_QUALIFIED",compact(excluded),flush=True)
             assert call(port,"GET","/__tensei_drain")==b"drained"
-            empty()
+        empty()
         log=(folder/"server.log").read_text()
         if arm=="octane-native-pool":
             m=re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true",log)
@@ -240,6 +248,6 @@ for block,order in enumerate(orders):
         (out/"samples.json").write_text(json.dumps([s for s in all_samples if s["arm"] not in excluded],indent=2))
         (out/"excluded.json").write_text(json.dumps(excluded,indent=2))
 verified=[s for s in all_samples if s["arm"] not in excluded]
-expected=(len(arms)-len(excluded))*len(cases)*2*len(orders)
+expected=sum(arm not in excluded for arm in arms)*len(cases)*2*len(orders)
 assert len(verified)==expected
 print("LARAVEL_OCTANE_MYSQL_TRANSPORT_OK",expected,flush=True)
