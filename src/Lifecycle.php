@@ -31,6 +31,11 @@ final class Lifecycle
 
     public static function materializeNeutralServices(Application $app): void
     {
+        // PHP 8.5's immutable SortDirection cases are lazily first used by
+        // Laravel's query builder. Resolve them without running a query.
+        if (enum_exists(\SortDirection::class, false)) {
+            \SortDirection::cases();
+        }
         foreach (['auth', 'view', 'events', 'router'] as $id) {
             if ($app->bound($id)) $app->make($id);
         }
@@ -48,7 +53,8 @@ final class Lifecycle
     {
         if (!$app->resolved('db')) return;
         $failure = null;
-        foreach ($app->make('db')->getConnections() as $db) {
+        $manager = $app->make('db');
+        foreach ($manager->getConnections() as $name => $db) {
             $write = $read = $direct = null;
             try {
                 // Preserve Laravel's nested rollback events and callbacks.
@@ -73,7 +79,11 @@ final class Lifecycle
             } finally {
                 // A failed cleanup on one connection must not prevent release
                 // of other connections. The native boundary recycles on error.
-                try { $db->disconnect(); }
+                // Remove the manager's reference as well as its PDOs. The
+                // wrapper has a callback bound to the manager; leaving it in
+                // the cache survives request cleanup. The native pool keeps
+                // ownership of the underlying physical connection.
+                try { $manager->purge($name); }
                 catch (\Throwable $e) { $failure ??= $e; }
                 unset($write, $read, $direct);
             }
