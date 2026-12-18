@@ -48,6 +48,19 @@ base=dict(os.environ,SAKER_EXPERIMENTAL_FIXED32="1",SAKER_EXPERIMENTAL_FIXED32_A
           PHRUNNER_NATIVE_PHYSICAL="1",PHRUNNER_NATIVE_BATCH_RESET="1",
           PHRUNNER_NATIVE_MYSQL_SYNC_RESET="1",PHRUNNER_NATIVE_MYSQL_POLL_READ="1")
 
+# Same immutable-manifest preflight as the established Fixed32 Laravel gate.
+# Runtime-generated manifests must not touch the watched application tree.
+manifest=out/"manifest"
+manifest.mkdir()
+base.update(APP_PACKAGES_CACHE=str(manifest/"packages.php"),APP_SERVICES_CACHE=str(manifest/"services.php"))
+php=Path(".build-isekai-tsrm/php/bin/php").resolve()
+boot=r"""require 'vendor/autoload.php'; $app=require 'bootstrap/app.php';
+$app->instance('request',\Illuminate\Http\Request::create('/')); $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();"""
+sp.run([str(php),"-n","-r",boot],cwd=app,env=base,check=True,timeout=60)
+for file in (manifest/"packages.php",manifest/"services.php"):
+    assert file.is_file(),file
+    file.chmod(0o444)
+
 def compact(x): return json.dumps(x,separators=(",",":"),ensure_ascii=True)
 cases=[
     ("GET","/probe?bench=1",'{"identity":null,"scope":null,"cookie":null,"header":null,"boot":null,"autoload":null}'),
@@ -97,6 +110,8 @@ def start(arm, folder, owners=4):
             if p.poll() is None:p.send_signal(signal.SIGTERM)
             try:p.wait(timeout=35)
             except sp.TimeoutExpired:p.kill();p.wait();raise
+            if sys.exc_info()[0] is not None:
+                print(log.read_text()[-6000:],flush=True)
             assert p.returncode==0,log.read_text()[-5000:]
     assert "ISEKAI_WARM_FIXED32_DRAINED" in log.read_text(),log.read_text()[-5000:]
 
