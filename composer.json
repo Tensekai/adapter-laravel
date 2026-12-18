@@ -1,0 +1,22 @@
+{
+  "name": "tensekai/adapter-laravel",
+  "description": "Experimental Laravel integration for the Tensekai native callback runtime",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.5",
+    "laravel/framework": "^13.0",
+    "symfony/http-foundation": "^8.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "Tensekai\\Adapters\\Laravel\\": "src/"
+    }
+  },
+  "suggest": {
+    "laravel/octane": "Optional experimental sandbox lifecycle, with the Octane service provider registered."
+  },
+  "scripts": {
+    "test": "@php tests/fallback.php"
+  }
+}
