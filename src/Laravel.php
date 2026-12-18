@@ -73,7 +73,7 @@ final class Laravel
             }
         } finally {
             try {
-                self::releaseDatabase($app);
+                Lifecycle::releaseDatabase($app);
                 if (isset($body) && (ob_get_level() !== $level + 1 || ob_get_length() !== 0
                     || headers_list() !== $initialHeaders || headers_sent())) {
                     throw new \RuntimeException('Unexpected output during Laravel cleanup');
@@ -90,44 +90,6 @@ final class Laravel
         // owns verification, rollback and retirement of a failed worker.
         $response->sendHeaders();
         echo $body;
-    }
-
-    /** Release all materialized PDOs without resolving lazy connections. */
-    private static function releaseDatabase(Application $app): void
-    {
-        if (!$app->resolved('db')) return;
-        $failure = null;
-        foreach ($app->make('db')->getConnections() as $db) {
-            $write = $read = $direct = null;
-            try {
-                // Preserve Laravel's nested rollback events and callbacks.
-                while (($level = $db->transactionLevel()) > 0) {
-                    $db->rollBack();
-                    if ($db->transactionLevel() >= $level) {
-                        throw new \RuntimeException('Database rollback made no progress');
-                    }
-                }
-                // Raw getters deliberately do not instantiate lazy PDOs.
-                // Laravel 13 also has a separate direct connection.
-                $write = $db->getRawPdo();
-                $read = $db->getRawReadPdo();
-                $direct = method_exists($db, 'getRawDirectPdo') ? $db->getRawDirectPdo() : null;
-                if ($write instanceof \PDO && $write->inTransaction()) $write->rollBack();
-                if ($read instanceof \PDO && $read !== $write && $read->inTransaction()) $read->rollBack();
-                if ($direct instanceof \PDO && $direct !== $write && $direct !== $read && $direct->inTransaction()) $direct->rollBack();
-                $db->flushQueryLog();
-                $db->forgetRecordModificationState();
-            } catch (\Throwable $e) {
-                $failure ??= $e;
-            } finally {
-                // A failed cleanup on one connection must not prevent release
-                // of other connections. The native boundary recycles on error.
-                try { $db->disconnect(); }
-                catch (\Throwable $e) { $failure ??= $e; }
-                unset($write, $read, $direct);
-            }
-        }
-        if ($failure !== null) throw $failure;
     }
 
 }
