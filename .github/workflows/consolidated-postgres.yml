@@ -1,7 +1,7 @@
-name: Laravel native and Octane cost attribution
+name: Laravel Octane HTTP acceptance on qualified Tensekai
 on:
   push:
-    branches: [benchmark/runtime-cost-octane-20261220]
+    branches: [benchmark/qualified-isekai-octane]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -12,13 +12,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - engine: postgres
-            mode: isekai
           - engine: mysql
             mode: isekai
     name: ${{ matrix.engine }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 25
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_SQL_REFERENCE_ONLY: '0'
@@ -43,12 +41,11 @@ jobs:
           CORE_RUN_ID="$(jq -er .run_id <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
           # Compare the candidate against the known shared base, not against a claimed merge.
-          test "$CORE_SHA" = "b96b0d1a39c6cf129c7b9ae94ed180d0f678bf44"
-          test "$CORE_RUN_ID" = "50499295668"
+          test "$CORE_SHA" = "4848cb922020a8fb218293cdd184d866cce6445b"
           gh api "repos/Tensekai/Tensekai/compare/373bc0785cd42f2e2fafb8bd0416e7ad853347bd...$CORE_SHA" |
             jq -e --arg sha "373bc0785cd42f2e2fafb8bd0416e7ad853347bd" '.merge_base_commit.sha == $sha and .status == "ahead"'
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
-            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .head_branch == "fix/isekai-bootstrap-unit-enum" and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
+            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .head_branch == "fix/isekai-canonical-backed-enum" and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
           printf 'sha=%s\nrun_id=%s\n' "$CORE_SHA" "$CORE_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
@@ -82,7 +79,11 @@ jobs:
           test "$(cat runtime/core-sha.txt)" = "$(git rev-parse HEAD)"
           test "$(cat runtime/core-feature.txt)" = core-default
           (cd runtime && sha256sum -c SHA256SUMS)
+          # The official package still uses the historical filename.
+          # Only this verified artifact may be used for the HTTP gate.
           mv runtime/phrunner runtime/tensekai
+          mkdir -p results
+          printf 'target=server\nartifact=consolidated-core\ncore_run=%s\n' "${{ steps.core.outputs.run_id }}" > results/runtime-provenance.txt
           chmod +x runtime/tensekai runtime/php
           ldd runtime/tensekai | tee /tmp/tensekai-bench-libraries.log
           ! grep -q 'not found' /tmp/tensekai-bench-libraries.log
@@ -202,27 +203,6 @@ jobs:
             else
               echo "LARAVEL_ISEKAI_OCTANE_ENTRY_NOT_OBSERVED"
             fi
-            exit 1
-          fi
-      - name: Build references only after native HTTP acceptance
-        run: |
-          bash _adapter/benchmarks/prepare-cairo-binary.sh
-          bash _adapter/benchmarks/build-mysql-franken.sh
-      - name: Benchmark identical Laravel SQL routes
-        run: |
-          set -euo pipefail
-          ulimit -c 0
-          python3 -m py_compile _adapter/benchmarks/main-sql.py
-          candidate="$RUNNER_TEMP/candidate-mysql-app"
-          if ! LARAVEL_SQL_SCREEN=1 python3 -u _adapter/benchmarks/main-sql.py \
-            runtime/tensekai "$candidate" \
-            "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/screen; then
-            exit 1
-          fi
-          if ! python3 -u _adapter/benchmarks/main-sql.py \
-            runtime/tensekai "$candidate" \
-            "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare; then
-            for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
             exit 1
           fi
       - if: always()

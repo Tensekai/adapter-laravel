@@ -282,7 +282,8 @@ def db_snapshot():
                   "SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Com_reset_connection','Com_stmt_prepare','Com_stmt_execute','Com_stmt_close','Com_select','Com_set_option','Com_change_db','Com_rollback')")
         result.update({"global:"+name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())})
         return result
-    raw = cmd("docker","exec","saker-fixture-postgres","psql","-U","phrunner_ci","-d","postgres","-XAt","-v","ON_ERROR_STOP=1","-c",
+    raw = cmd("docker","exec","-e","PGPASSWORD="+os.environ["PHRUNNER_BENCH_PASSWORD"],"saker-fixture-postgres",
+              "psql","-h","127.0.0.1","-p","15432","-U","phrunner_ci","-d","phrunner_ci","-XAt","-v","ON_ERROR_STOP=1","-c",
               "SELECT row_to_json(s) FROM (SELECT sessions,xact_commit,xact_rollback,tup_returned,tup_fetched,tup_inserted,tup_updated,tup_deleted FROM pg_stat_database WHERE datname='phrunner_ci') s")
     return json.loads(raw)
 
