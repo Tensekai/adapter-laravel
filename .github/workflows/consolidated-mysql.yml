@@ -1,0 +1,223 @@
+name: Laravel MySQL on consolidated core
+on:
+  push:
+    branches: [benchmark/consolidated-mysql]
+    paths: [benchmarks/consolidated-core.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sql:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [isekai, classic]
+    name: MySQL (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LARAVEL_SQL_MODE: ${{ matrix.mode }}
+      LARAVEL_SQL_REFERENCE_ONLY: '1'
+      PHP_INI_SCAN_DIR: ''
+      PHRUNNER_BENCH_DSN: 'mysql:host=127.0.0.1;port=13306;dbname=phrunner_ci;charset=utf8mb4'
+      PHRUNNER_BENCH_USER: phrunner_ci
+      PHRUNNER_BENCH_PASSWORD: phrunner-ci-test-only
+      PHRUNNER_BENCH_SEED: disposable-only
+      PHRUNNER_BENCH_PERSISTENT: '0'
+    steps:
+      - name: Verify the successful main qualification
+        id: core
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          manifest="$(gh api "repos/$GITHUB_REPOSITORY/contents/benchmarks/consolidated-core.json?ref=$GITHUB_SHA" --jq .content | base64 -d)"
+          CORE_SHA="$(jq -er .sha <<<"$manifest")"
+          CORE_RUN_ID="$(jq -er .run_id <<<"$manifest")"
+          [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
+            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .head_branch == "main" and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
+          printf 'sha=%s\nrun_id=%s\n' "$CORE_SHA" "$CORE_RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Tensekai/Tensekai
+          ref: ${{ steps.core.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: _adapter
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tensei-z29-laravel
+          path: pinned-laravel
+          github-token: ${{ github.token }}
+          repository: Tensekai/Tensekai
+          run-id: 49773405544
+      - uses: actions/download-artifact@v4
+        with:
+          name: consolidated-core
+          path: runtime
+          github-token: ${{ github.token }}
+          repository: Tensekai/Tensekai
+          run-id: ${{ steps.core.outputs.run_id }}
+      - name: Verify and reuse official PGO runtime
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          bash scripts/ci-noble-libpq.sh
+          sudo apt-get install -y libxml2-dev libssl-dev libcurl4-openssl-dev libonig-dev libicu-dev libpq-dev libzip-dev libjpeg-dev libpng-dev libfreetype6-dev libsodium-dev libsqlite3-dev zlib1g-dev wrk
+          test "$(cat runtime/core-sha.txt)" = "$(git rev-parse HEAD)"
+          test "$(cat runtime/core-feature.txt)" = core-default
+          (cd runtime && sha256sum -c SHA256SUMS)
+          chmod +x runtime/phrunner runtime/php
+          ldd runtime/phrunner | tee /tmp/tensekai-bench-libraries.log
+          ! grep -q 'not found' /tmp/tensekai-bench-libraries.log
+          mkdir -p "$RUNNER_TEMP/laravel-php/bin" results
+          ln -s "$PWD/runtime/php" "$RUNNER_TEMP/laravel-php/bin/php"
+          cp runtime/core-sha.txt runtime/core-feature.txt runtime/SHA256SUMS results/
+          echo "TENSEKAI_BENCH_PHP=$PWD/runtime/php" >> "$GITHUB_ENV"
+      - name: Install package and export the exact Laravel app
+        run: |
+          set -euo pipefail
+          php="$RUNNER_TEMP/laravel-php/bin/php"
+          mkdir -p "$RUNNER_TEMP/laravel-vendor" results
+          export COMPOSER_CACHE_DIR="$RUNNER_TEMP/composer-cache"
+          vendor="$RUNNER_TEMP/laravel-vendor"
+          printf '%s\n' '{"name":"saker/laravel-transfer-fixture","require":{"laravel/framework":"^13.0"},"config":{"platform":{"php":"8.5.13"}}}' > "$vendor/composer.json"
+          cp pinned-laravel/laravel-composer.lock "$vendor/composer.lock"
+          cp "$vendor/composer.lock" results/baseline-composer.lock
+          composer="$(command -v composer)"
+          "$php" -n "$composer" --working-dir="$vendor" config repositories.adapter path "$PWD/_adapter"
+          "$php" -n "$composer" --working-dir="$vendor" require 'tensekai/adapter-laravel:@dev' --no-update --no-interaction
+          "$php" -n "$composer" --working-dir="$vendor" update tensekai/adapter-laravel --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist
+          cp "$vendor/composer.lock" results/package-composer.lock
+          python3 - <<'PY'
+          import json,pathlib
+          def deps(path):
+              return {m['name']:m for m in json.loads(pathlib.Path(path).read_text())['packages']}
+          old=deps('results/baseline-composer.lock')
+          new=deps('results/package-composer.lock')
+          assert set(new)==set(old)|{'tensekai/adapter-laravel'}
+          for name in old:
+              assert all(new[name].get(k)==old[name].get(k) for k in ('version','source','dist')),name
+          PY
+          python3 tests/laravel_native_lifecycle.py --vendor "$vendor/vendor" --export-app "$RUNNER_TEMP/laravel-app" --output results/fixture
+          python3 - "$RUNNER_TEMP/laravel-app/vendor/tensekai/adapter-laravel/src" "$PWD/_adapter/src" <<'PY'
+          import hashlib, pathlib, sys
+          def source_hashes(root):
+              return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in root.rglob('*.php') if p.is_file()}
+          snapshot, checkout = map(lambda p: source_hashes(pathlib.Path(p)), sys.argv[1:])
+          if not checkout or snapshot != checkout:
+              raise SystemExit('Exported Composer adapter sources differ from the checked-out package')
+          PY
+          "$php" -n -r 'require $argv[1]."/vendor/autoload.php"; $expected=realpath($argv[1]."/vendor/tensekai/adapter-laravel/src/Lifecycle.php"); $loaded=(new \ReflectionClass(\Tensekai\Adapters\Laravel\Lifecycle::class))->getFileName(); if (!\Composer\InstalledVersions::isInstalled("tensekai/adapter-laravel") || !$expected || realpath($loaded) !== $expected) {fwrite(STDERR, "Unexpected Laravel adapter source: ".$loaded.PHP_EOL); exit(1);}' "$RUNNER_TEMP/laravel-app"
+      - name: Start and seed disposable MySQL
+        run: |
+          set -euo pipefail
+          docker run -d --name saker-fixture-mysql --network host \
+            -e MYSQL_ROOT_PASSWORD=phrunner-ci-root-only -e MYSQL_DATABASE=phrunner_ci \
+            -e MYSQL_USER=phrunner_ci -e MYSQL_PASSWORD=phrunner-ci-test-only \
+            mysql:8.4.13 --bind-address=127.0.0.1 --port=13306 --mysqlx=OFF
+          for i in $(seq 1 90); do
+            if docker exec saker-fixture-mysql mysql -N -B -h127.0.0.1 -P13306 -uphrunner_ci -pphrunner-ci-test-only phrunner_ci -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec saker-fixture-mysql mysql -N -B -h127.0.0.1 -P13306 -uphrunner_ci -pphrunner-ci-test-only phrunner_ci -e 'SELECT VERSION(),@@innodb_flush_log_at_trx_commit,@@sync_binlog' > results/mysql-settings.txt
+          "$RUNNER_TEMP/laravel-php/bin/php" -n applications/mysql-benchmark/seed.php
+      - name: Capture benchmark environment
+        run: |
+          uname -a > results/host.txt
+          lscpu >> results/host.txt
+          free -h >> results/host.txt
+          git rev-parse HEAD > results/engine-commit.txt
+          git -C _adapter rev-parse HEAD > results/adapter-commit.txt
+          "$RUNNER_TEMP/laravel-php/bin/php" -n -v > results/tensekai-php.txt
+          sha256sum runtime/php runtime/phrunner > results/native-build.txt
+      - name: Install pinned Laravel Worker and World references
+        if: matrix.mode == 'isekai'
+        run: bash _adapter/benchmarks/prepare-mysql-references.sh
+      - name: Activate Composer adapter in the candidate fixture only
+        if: matrix.mode == 'isekai'
+        run: |
+          set -euo pipefail
+          cp -a "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/candidate-mysql-app"
+          app="$RUNNER_TEMP/candidate-mysql-app"
+          python3 - "$app" <<'PY'
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          index = root / "public/index.php"
+          src = index.read_text()
+          pos = "$warm=phrunner_run_once(static function(){"
+          assert src.count(pos)==1
+          code = r"""
+          if (getenv('SAKER_FIXTURE_PACKAGED') === '1') {
+              require_once dirname(__DIR__).'/vendor/autoload.php';
+              $id=bin2hex(random_bytes(8));
+              if (!\Tensekai\Adapters\Laravel\Laravel::serve(static fn()=>fixture_application($id))) {
+                  throw new \RuntimeException('Composer Isekai entrypoint was not admitted');
+              }
+              return;
+          }
+          """
+          index.write_text(src.replace(pos,code+pos,1))
+          (root / "Madosho").write_text("isekai=true\n")
+          PY
+          runtime/php -n -l "$app/public/index.php"
+          runtime/php -n -l "$app/vendor/tensekai/adapter-laravel/src/Laravel.php"
+          runtime/php -n -l "$app/vendor/tensekai/adapter-laravel/src/Lifecycle.php"
+          python3 -m py_compile _adapter/benchmarks/main-sql.py
+      - name: Prepare Classic front controller and references
+        if: matrix.mode == 'classic'
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/classic-mysql-app"
+          cp -a "$RUNNER_TEMP/laravel-app" "$app"
+          printf '%s\n' isekai=false > "$app/Madosho"
+          cat > "$app/public/index.php" <<'PHP'
+          <?php
+          require dirname(__DIR__).'/vendor/autoload.php';
+          $app = require dirname(__DIR__).'/bootstrap/app.php';
+          $app->handleRequest(\Illuminate\Http\Request::capture());
+          PHP
+          runtime/php -n -l "$app/public/index.php"
+          # FPM runs as www-data. Pre-create Laravel's generated manifests
+          # with the benchmark fixture, so it never needs a writable bind mount.
+          APP_RUNNING_IN_CONSOLE=false runtime/php -n -r '
+            $root = $argv[1];
+            require $root."/vendor/autoload.php";
+            $app = require $root."/bootstrap/app.php";
+            $app->instance("request", \Illuminate\Http\Request::create("/"));
+            $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();
+          ' "$app"
+          chmod -R a+rX "$app"
+          sed -i 's/^pm.max_children = 8$/pm.max_children = 4/' benchmark-preflight/docker/fpm.conf
+          grep -Fx 'pm.max_children = 4' benchmark-preflight/docker/fpm.conf
+          docker build -f benchmark-preflight/docker/fpm.Dockerfile -t tensekai-laravel-fpm benchmark-preflight
+          docker image inspect tensekai-laravel-fpm --format '{{.Id}} {{json .RepoDigests}}' > results/fpm-image.txt
+          docker run --rm tensekai-laravel-fpm php -v > results/fpm-php.txt
+          docker run --rm tensekai-laravel-fpm nginx -v > results/nginx-version.txt 2>&1
+          bash _adapter/benchmarks/build-mysql-franken.sh
+      - name: Benchmark identical Laravel SQL routes
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          python3 -m py_compile _adapter/benchmarks/main-sql.py
+          candidate="$RUNNER_TEMP/candidate-mysql-app"
+          if [ "$LARAVEL_SQL_MODE" = classic ]; then candidate="$RUNNER_TEMP/classic-mysql-app"; fi
+          if ! python3 -u _adapter/benchmarks/main-sql.py \
+            runtime/phrunner "$candidate" \
+            "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare; then
+            for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
+            exit 1
+          fi
+      - if: always()
+        run: docker rm -f saker-fixture-mysql || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: laravel-main-mysql-${{ matrix.mode }}
+          path: results
+

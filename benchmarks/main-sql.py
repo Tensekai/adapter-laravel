@@ -19,6 +19,10 @@ binary, candidate, franken, cairo, cairo_bin, out = (
 if os.environ.get("GITHUB_ACTIONS") != "true":
     raise SystemExit("Disposable GitHub Actions fixture only")
 out.mkdir(parents=True, exist_ok=True)
+mode = os.environ.get("LARAVEL_SQL_MODE", "isekai")
+assert mode in ("classic", "isekai"), mode
+if mode == "classic":
+    assert os.environ.get("LARAVEL_SQL_PARITY") != "1"
 sys.path.insert(0, str(pathlib.Path.cwd() / "experiments/isekai-memory"))
 from service_metrics import snapshot, delta
 
@@ -39,6 +43,7 @@ assert len(cpus) >= workers, cpus
 service = ",".join(map(str, cpus[:workers]))
 client = ",".join(map(str, cpus[workers:workers*2] or cpus[:workers]))
 php = pathlib.Path(os.environ["TENSEKAI_BENCH_PHP"]).resolve()
+classic_app = pathlib.Path(os.environ["RUNNER_TEMP"]) / "classic-mysql-app" if mode == "classic" else None
 wrk_script = (pathlib.Path.cwd() / "benchmark-preflight/scripts/wrk.lua").resolve()
 env = {k: v for k, v in os.environ.items() if not k.startswith(("TENSEI_", "PHRUNNER_PROXY_", "PHRUNNER_NATIVE_", "SAKER_", "OCTANE_"))}
 env.update(
@@ -53,29 +58,30 @@ def cmd(*args, timeout=60):
     return sp.check_output(args, text=True, timeout=timeout)
 
 # Reuse the official core MySQL profile. Do not override safety defaults.
-key = cmd("docker", "exec", "saker-fixture-mysql", "cat", "/var/lib/mysql/public_key.pem").replace("\x00", "").strip()
-pem = re.fullmatch(r"-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+/=\s]+?)\s+-----END PUBLIC KEY-----", key)
-assert pem, "Unexpected MySQL public key"
-der = base64.b64decode("".join(pem.group(1).split()), validate=True)
-rsa = sp.run(["openssl", "rsa", "-pubin", "-inform", "DER", "-pubout"], input=der,
-             capture_output=True, check=True, timeout=10).stdout.decode("ascii")
-pool = dict(PHRUNNER_DB_POOL_MAX_TOTAL="64", PHRUNNER_MYSQL_POOL_COUNT="1",
-            PHRUNNER_MYSQL_POOL_1_NAME="benchmark", PHRUNNER_MYSQL_POOL_1_UPSTREAM="127.0.0.1:13306",
-            PHRUNNER_MYSQL_POOL_1_USER="phrunner_ci", PHRUNNER_MYSQL_POOL_1_DB="phrunner_ci",
-            PHRUNNER_MYSQL_POOL_1_PASSWORD=env["PHRUNNER_BENCH_PASSWORD"],
-            PHRUNNER_MYSQL_POOL_1_RSA_PUBLIC_KEY=rsa, PHRUNNER_MYSQL_POOL_1_MAX="64",
-            PHRUNNER_MYSQL_POOL_1_KEEPALIVE_SECONDS="0")
+if mode == "isekai":
+    key = cmd("docker", "exec", "saker-fixture-mysql", "cat", "/var/lib/mysql/public_key.pem").replace("\x00", "").strip()
+    pem = re.fullmatch(r"-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+/=\s]+?)\s+-----END PUBLIC KEY-----", key)
+    assert pem, "Unexpected MySQL public key"
+    der = base64.b64decode("".join(pem.group(1).split()), validate=True)
+    rsa = sp.run(["openssl", "rsa", "-pubin", "-inform", "DER", "-pubout"], input=der,
+                 capture_output=True, check=True, timeout=10).stdout.decode("ascii")
+    pool = dict(PHRUNNER_DB_POOL_MAX_TOTAL="64", PHRUNNER_MYSQL_POOL_COUNT="1",
+                PHRUNNER_MYSQL_POOL_1_NAME="benchmark", PHRUNNER_MYSQL_POOL_1_UPSTREAM="127.0.0.1:13306",
+                PHRUNNER_MYSQL_POOL_1_USER="phrunner_ci", PHRUNNER_MYSQL_POOL_1_DB="phrunner_ci",
+                PHRUNNER_MYSQL_POOL_1_PASSWORD=env["PHRUNNER_BENCH_PASSWORD"],
+                PHRUNNER_MYSQL_POOL_1_RSA_PUBLIC_KEY=rsa, PHRUNNER_MYSQL_POOL_1_MAX="64",
+                PHRUNNER_MYSQL_POOL_1_KEEPALIVE_SECONDS="0")
 
-manifest = out/"manifest"
-manifest.mkdir()
-neutral = dict(env, APP_RUNNING_IN_CONSOLE="false",
-               APP_PACKAGES_CACHE=str(manifest/"packages.php"), APP_SERVICES_CACHE=str(manifest/"services.php"))
-code = r"""require 'vendor/autoload.php'; $app=require 'bootstrap/app.php';
-$app->instance('request',\Illuminate\Http\Request::create('/')); $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();"""
-sp.run([str(php), "-n", "-r", code], cwd=candidate, env=neutral, check=True, timeout=60)
-for path in (manifest/"packages.php", manifest/"services.php"):
-    assert path.is_file(), path
-    path.chmod(0o444)
+    manifest = out/"manifest"
+    manifest.mkdir()
+    neutral = dict(env, APP_RUNNING_IN_CONSOLE="false",
+                   APP_PACKAGES_CACHE=str(manifest/"packages.php"), APP_SERVICES_CACHE=str(manifest/"services.php"))
+    code = r"""require 'vendor/autoload.php'; $app=require 'bootstrap/app.php';
+    $app->instance('request',\Illuminate\Http\Request::create('/')); $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();"""
+    sp.run([str(php), "-n", "-r", code], cwd=candidate, env=neutral, check=True, timeout=60)
+    for path in (manifest/"packages.php", manifest/"services.php"):
+        assert path.is_file(), path
+        path.chmod(0o444)
 
 def call(port, method, path, expect=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=12)
@@ -117,26 +123,43 @@ def start(arm, folder):
         "realpath_cache_size=0\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
     process = None
-    docker = arm == "franken-octane"
+    docker = arm in ("franken-octane", "franken-classic", "nginx-fpm")
     name = "tensekai-mysql-franken"
     settings = env.copy()
     log = folder / "server.log"
     try:
         if docker:
-            cfg = folder / "Caddyfile"
-            cfg.write_text(
-                "{\n auto_https off\n admin off\n frankenphp {\n num_threads 1\n max_threads 5\n"
-                " worker /app/public/index.php 4\n }\n}\n"
-                f"http://127.0.0.1:{port} {{\n root * /app/public\n php_server\n}}\n"
-            )
-            settings.update(SAKER_COMPARE_OCTANE="1", SAKER_FIXTURE_LOCAL_APP="0", APP_BASE_PATH="/app",
-                            MAX_REQUESTS="10000000", OCTANE_SERVER="frankenphp")
+            if arm == "nginx-fpm":
+                cfg = folder / "nginx.conf"
+                tmpl = (pathlib.Path.cwd() / "benchmark-preflight/docker/nginx.conf").read_text()
+                assert tmpl.count("127.0.0.1:18080") == 1
+                cfg.write_text(tmpl.replace("127.0.0.1:18080", f"127.0.0.1:{port}"))
+                mount = "/etc/nginx/nginx.conf"
+                image = "tensekai-laravel-fpm"
+                root = classic_app
+                extra = ()
+            else:
+                cfg = folder / "Caddyfile"
+                worker = " worker /app/public/index.php 4\n" if arm == "franken-octane" else ""
+                threads = " num_threads 1\n max_threads 5" if worker else " num_threads 4\n max_threads 4"
+                cfg.write_text(
+                    "{\n auto_https off\n admin off\n frankenphp {\n"+threads+"\n"+worker+" }\n}\n"
+                    f"http://127.0.0.1:{port} {{\n root * /app/public\n php_server\n}}\n"
+                )
+                mount = "/etc/caddy/Caddyfile"
+                image = "saker-competitive-franken"
+                root = franken if worker else classic_app
+                extra = ()
+                if worker:
+                    settings.update(SAKER_COMPARE_OCTANE="1", SAKER_FIXTURE_LOCAL_APP="0", APP_BASE_PATH="/app",
+                                    MAX_REQUESTS="10000000", OCTANE_SERVER="frankenphp")
+                    extra = ("SAKER_COMPARE_OCTANE","APP_BASE_PATH","MAX_REQUESTS","OCTANE_SERVER")
             args = ["docker","run","-d","--name",name,"--network","host","--cpuset-cpus="+service,
-                    "-v",f"{franken}:/app","-v",f"{cfg}:/etc/caddy/Caddyfile:ro",
+                    "-v",f"{root}:/app","-v",f"{cfg}:{mount}:ro",
                     "-v",f"{ini}:/usr/local/etc/php/conf.d/zzzz-tensekai.ini:ro"]
-            for k in (*forward,"SAKER_COMPARE_OCTANE","APP_BASE_PATH","MAX_REQUESTS","OCTANE_SERVER"):
+            for k in (*forward,*extra):
                 args += ["-e", f"{k}={settings[k]}"]
-            cmd(*args,"saker-competitive-franken")
+            cmd(*args,image)
             pid=None
         else:
             if arm == "cairo-world":
@@ -145,6 +168,13 @@ def start(arm, folder):
                                 CAIRO_WARM="/probe?bench=1", CAIRO_PHP_INI=str(ini))
                 args = [str(cairo_bin),"serve",str(cairo/"server.php"),"--threads",str(workers),"--php-ini",str(ini)]
                 cwd = cairo
+            elif arm == "tensekai-classic":
+                cwd = classic_app
+                cfg = folder/"server.toml"
+                cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
+                               f'[application]\nroot={json.dumps(str(cwd))}\npublic="public"\n'
+                               f'[php]\nini={json.dumps(str(ini))}\npersistent=false\nentrypoints=["/index.php"]\n')
+                args = [str(binary), "--config", str(cfg)]
             else:
                 settings = dict(neutral, **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
                 app_root = candidate
@@ -252,7 +282,8 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
     (out / "parity.json").write_text(json.dumps(result, indent=2))
     raise SystemExit(0 if all(item["ok"] for item in result.values()) else 1)
 
-arms = ("isekai-pool","franken-octane","cairo-world")
+arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
+        else ("isekai-pool","franken-octane","cairo-world"))
 orders = ((0,1,2),(1,2,0),(2,0,1))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -275,6 +306,7 @@ for block,order in enumerate(orders):
                     row=load(port,pid,c,case,6,folder/f"{c}-{key}.txt",True)
                     row.update(block=block,arm=arm)
                     all_samples.append(row)
+                    (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
                     print("LARAVEL_MYSQL_SAMPLE",compact(row),flush=True)
             verify(port)
             empty()
@@ -286,6 +318,9 @@ for block,order in enumerate(orders):
             assert "TENSEKAI_CORE_DEFAULT_ACTIVE source=native-adapter" in log,log[-4000:]
             assert "contexts_per_owner=32 mysql_fiber_wait=true" in log and "k128=on" in log,log[-4000:]
             assert "ISEKAI_WARM_FIXED32_DRAINED" in log,log[-4000:]
+            assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
+        if arm == "tensekai-classic":
+            assert "ISEKAI_WARM_FIXED32_READY" not in log, log[-4000:]
         (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
 expected=len(arms)*len(cases)*2*(1 if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" else len(orders))
 assert len(all_samples)==expected
@@ -304,7 +339,7 @@ for c in (1,64):
                 if all(key in x for x in seq):
                     data[key] = statistics.median(x[key] for x in seq)
             row["arms"][arm] = data
-        baseline = row["arms"]["isekai-pool"]["rps"]
+        baseline = row["arms"][arms[0]]["rps"]
         row["rps_delta_pct"] = {arm: 100*(baseline/row["arms"][arm]["rps"]-1) for arm in arms[1:]}
         summary.append(row)
 (out/"summary.json").write_text(json.dumps(summary, indent=2))

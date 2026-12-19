@@ -4,7 +4,9 @@ test "${GITHUB_ACTIONS:-}" = true
 php="$RUNNER_TEMP/laravel-php/bin/php"
 composer="$(command -v composer)"
 source="$RUNNER_TEMP/laravel-vendor"
-for engine in candidate franken cairo; do
+engines=(candidate franken cairo)
+if [[ "${LARAVEL_SQL_REFERENCE_ONLY:-0}" == 1 ]]; then engines=(franken cairo); fi
+for engine in "${engines[@]}"; do
   dir="$RUNNER_TEMP/$engine-mysql-vendor"
   mkdir -p "$dir"
   cp "$source/composer.json" "$source/composer.lock" "$dir/"
@@ -25,20 +27,23 @@ for engine in candidate franken cairo; do
 done
 python3 - <<'PY'
 from pathlib import Path
-import json
+import json, os
 
 def deps(p):
     return {m['name']:(m['version'],m.get('source',{}).get('reference'),m.get('dist',{}).get('reference'))
             for m in json.loads(Path(p).read_text())['packages']}
 base=deps('results/baseline-composer.lock')
-candidate=deps('results/candidate-mysql-composer.lock')
-for arm in ('candidate','cairo','franken'):
+with_candidate = os.environ.get('LARAVEL_SQL_REFERENCE_ONLY') != '1'
+reference=deps('results/franken-mysql-composer.lock')
+for arm in (('candidate','cairo','franken') if with_candidate else ('cairo','franken')):
     actual=deps(f'results/{arm}-mysql-composer.lock')
     assert all(actual.get(p)==row for p,row in base.items()),arm
-    assert actual.get('laravel/octane')==candidate.get('laravel/octane') and candidate['laravel/octane'][0].lstrip('v')=='2.28.0',arm
+    assert actual.get('laravel/octane')==reference.get('laravel/octane') and reference['laravel/octane'][0].lstrip('v')=='2.28.0',arm
     assert ('tensekai/adapter-laravel' in actual)==(arm=='candidate'),arm
 PY
-diff -qr "$RUNNER_TEMP/candidate-mysql-app/vendor/tensekai/adapter-laravel/src" "$PWD/_adapter/src"
+if [[ "${LARAVEL_SQL_REFERENCE_ONLY:-0}" != 1 ]]; then
+  diff -qr "$RUNNER_TEMP/candidate-mysql-app/vendor/tensekai/adapter-laravel/src" "$PWD/_adapter/src"
+fi
 cairo="$RUNNER_TEMP/cairo-mysql-app"
 cp "$cairo/vendor/cairophp/laravel/stubs/server.php" "$cairo/server.php"
 cp "$cairo/vendor/cairophp/laravel/config/cairo.php" "$cairo/config/cairo.php"
@@ -51,9 +56,4 @@ chmod +x "$RUNNER_TEMP/cairo"
 "$RUNNER_TEMP/cairo" php -v | tee results/cairo-php.txt
 "$RUNNER_TEMP/cairo" php -m | tee results/cairo-modules.txt
 grep -qi '^pdo_mysql$' results/cairo-modules.txt
-sed -i 's|^FROM dunglas/frankenphp:1.14-php8.5-trixie$|FROM dunglas/frankenphp:1.14-php8.5-trixie@sha256:94e4b93b374810913d093166f516a04622bb93129808e6fa7ebbe1f20a2e6a7b|' benchmark-preflight/docker/franken.Dockerfile
-grep -q '94e4b93b374810913d093166f516a04622bb93129808e6fa7ebbe1f20a2e6a7b' benchmark-preflight/docker/franken.Dockerfile
-docker build -f benchmark-preflight/docker/franken.Dockerfile -t saker-competitive-franken benchmark-preflight
-docker image inspect saker-competitive-franken --format '{{.Id}} {{json .RepoDigests}}' > results/franken-image.txt
-docker run --rm --entrypoint frankenphp saker-competitive-franken version | tee results/franken-version.txt
-docker run --rm --entrypoint php saker-competitive-franken -v | tee results/franken-php.txt
+bash _adapter/benchmarks/build-mysql-franken.sh
