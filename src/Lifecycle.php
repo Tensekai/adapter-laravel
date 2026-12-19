@@ -33,8 +33,12 @@ final class Lifecycle
 
     public static function materializeNeutralServices(Application $app): void
     {
-        // Leave enum case objects to the request that uses them. Materializing
-        // them here puts opaque Zend objects in the neutral bootstrap snapshot.
+        // Laravel 13 declares the canonical SortDirection enum in its
+        // query builder defaults. Materialize it before neutral capture.
+        if (enum_exists(\SortDirection::class) &&
+            !(new \ReflectionEnum(\SortDirection::class))->isBacked()) {
+            \SortDirection::cases();
+        }
         foreach (['auth', 'view', 'events', 'router'] as $id) {
             if ($app->bound($id)) $app->make($id);
         }

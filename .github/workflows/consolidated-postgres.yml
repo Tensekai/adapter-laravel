@@ -1,7 +1,7 @@
-name: Laravel MySQL and PostgreSQL comparisons
+name: Laravel Isekai unit-enum candidate benchmark
 on:
   push:
-    branches: [benchmark/consolidated-postgres]
+    branches: [benchmark/isekai-unit-enum-candidate]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
       PHRUNNER_BENCH_SEED: disposable-only
       PHRUNNER_BENCH_PERSISTENT: '0'
     steps:
-      - name: Verify the qualified commit on main
+      - name: Verify the qualified experimental commit
         id: core
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,12 +41,13 @@ jobs:
           CORE_SHA="$(jq -er .sha <<<"$manifest")"
           CORE_RUN_ID="$(jq -er .run_id <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          # A successful qualification of the exact promoted commit is sufficient.
-          # Verify this commit is on main even if the identical artifact was built before promotion.
-          gh api "repos/Tensekai/Tensekai/compare/$CORE_SHA...main" |
-            jq -e --arg sha "$CORE_SHA" '.merge_base_commit.sha == $sha and (.status == "identical" or .status == "ahead")'
+          # Compare the candidate against the known shared base, not against a claimed merge.
+          test "$CORE_SHA" = "b96b0d1a39c6cf129c7b9ae94ed180d0f678bf44"
+          test "$CORE_RUN_ID" = "50499295668"
+          gh api "repos/Tensekai/Tensekai/compare/373bc0785cd42f2e2fafb8bd0416e7ad853347bd...$CORE_SHA" |
+            jq -e --arg sha "373bc0785cd42f2e2fafb8bd0416e7ad853347bd" '.merge_base_commit.sha == $sha and .status == "ahead"'
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
-            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
+            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .head_branch == "fix/isekai-bootstrap-unit-enum" and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
           printf 'sha=%s\nrun_id=%s\n' "$CORE_SHA" "$CORE_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
