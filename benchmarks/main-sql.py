@@ -302,6 +302,43 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
     (out / "parity.json").write_text(json.dumps(result, indent=2))
     raise SystemExit(0 if all(item["ok"] for item in result.values()) else 1)
 
+if os.environ.get("LARAVEL_CLASSIC_COST_BREAKDOWN") == "1":
+    assert mode == "classic"
+    arms = ("tensekai-classic", "nginx-fpm")
+    suite = [("GET", "/__classic_no_db", '{"ok":true}'), ("GET", "/db/connect", '{"ok":true}'), cases[0]]
+    performance, phases = {}, {}
+    for block in range(4):
+        for arm in (arms if block % 2 == 0 else arms[::-1]):
+            folder = out / f"{block}-{arm}"
+            folder.mkdir()
+            with start(arm, folder) as (port, pid):
+                verify(port)
+                for case in (suite if block % 2 == 0 else suite[::-1]):
+                    route = case[1]
+                    tag = route.rsplit("/", 1)[1]
+                    load(port, pid, 1, case, 2, folder/f"{tag}-warm.txt", False)
+                    row = load(port, pid, 1, case, 6, folder/f"{tag}.txt", True)
+                    performance.setdefault((arm, route), []).append(row)
+                rows = [json.loads(call(port, "GET", "/__classic_cost")) for _ in range(24)]
+                for row in rows:
+                    assert row["ok"] and all(row[k] > 0 for k in ("to_handler_ns", "pdo_open_ns", "select_1_ns")), row
+                phases.setdefault(arm, []).extend(rows)
+                verify(port)
+                empty()
+    for arm in arms:
+        rows = phases[arm]
+        assert len(rows) == 96
+        meta = {k:rows[0][k] for k in ("sapi","zts","php")}
+        assert all(all(r[k] == v for k,v in meta.items()) for r in rows)
+        print("CLASSIC_REQUEST_PHASES", compact(dict(arm=arm, count=len(rows), **meta, **{k:statistics.median(r[k] for r in rows) for k in ("to_handler_ns","pdo_open_ns","select_1_ns")})), flush=True)
+        for _, route, _ in suite:
+            samples = performance[(arm, route)]
+            assert len(samples) == 4
+            print("CLASSIC_COST_SUMMARY", compact(dict(arm=arm, route=route, samples=4, **{k:statistics.median(r[k] for r in samples) for k in ("rps","p95_ms","p99_ms","cpu_us_per_response")})), flush=True)
+    (out / "request-phases.json").write_text(json.dumps(phases, indent=2))
+    (out / "classic-cost-samples.json").write_text(json.dumps([dict(arm=arm, route=route, samples=samples) for (arm, route), samples in performance.items()], indent=2))
+    raise SystemExit(0)
+
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else ("isekai-pool","franken-octane","cairo-world"))
 if mode == "classic" and cairo_classic:

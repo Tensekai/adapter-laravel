@@ -1,7 +1,7 @@
-name: Laravel MySQL and PostgreSQL comparisons
+name: Laravel Classic FPM cost breakdown
 on:
   push:
-    branches: [benchmark/consolidated-postgres]
+    branches: [benchmark/classic-cost-breakdown]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 45
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
+      LARAVEL_CLASSIC_COST_BREAKDOWN: '1'
       LARAVEL_SQL_REFERENCE_ONLY: '1'
       PHP_INI_SCAN_DIR: ''
       SAKER_FIXTURE_DB_ENGINE: ${{ matrix.engine }}
@@ -206,6 +207,7 @@ jobs:
           printf '%s\n' isekai=false > "$app/Madosho"
           cat > "$app/public/index.php" <<'PHP'
           <?php
+          define('FIXTURE_CLASSIC_START_NS', hrtime(true));
           require dirname(__DIR__).'/vendor/autoload.php';
           $app = require dirname(__DIR__).'/bootstrap/app.php';
           // The rollback canary reads this identifier; create it per Classic request.
@@ -214,6 +216,8 @@ jobs:
           $app->handleRequest(\Illuminate\Http\Request::capture());
           PHP
           runtime/php -n -l "$app/public/index.php"
+          cat _adapter/benchmarks/classic-diagnostic-routes.php.inc >> "$app/routes/database.php"
+          runtime/php -n -l "$app/routes/database.php"
           # FPM runs as www-data. Pre-create Laravel's generated manifests
           # with the benchmark fixture, so it never needs a writable bind mount.
           APP_RUNNING_IN_CONSOLE=false runtime/php -n -r '
@@ -238,8 +242,6 @@ jobs:
           docker image inspect tensekai-laravel-fpm --format '{{.Id}} {{json .RepoDigests}}' > results/fpm-image.txt
           docker run --rm tensekai-laravel-fpm php -v > results/fpm-php.txt
           docker run --rm tensekai-laravel-fpm nginx -v > results/nginx-version.txt 2>&1
-          bash _adapter/benchmarks/build-mysql-franken.sh
-          bash _adapter/benchmarks/prepare-cairo-binary.sh
       - name: Benchmark identical Laravel SQL routes
         run: |
           set -euo pipefail
