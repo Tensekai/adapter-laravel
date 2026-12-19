@@ -5,6 +5,7 @@ namespace Tensekai\Adapters\Laravel;
 
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\MySqlConnection;
+use Illuminate\Database\PostgresConnection;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,7 +40,7 @@ final class Lifecycle
         }
         foreach ([
             \Carbon\Carbon::class, \Carbon\CarbonImmutable::class, \Illuminate\Support\Carbon::class,
-            \Illuminate\Database\Connection::class, \Illuminate\Database\MySqlConnection::class,
+            \Illuminate\Database\Connection::class, MySqlConnection::class, PostgresConnection::class,
             \Illuminate\Http\JsonResponse::class, \Symfony\Component\HttpFoundation\JsonResponse::class,
         ] as $class) {
             (new \ReflectionClass($class))->getStaticProperties();
@@ -85,7 +86,8 @@ final class Lifecycle
                     $manager->purge($name);
                     // Only dispose of stock wrappers created after bootstrap.
                     // Laravel's grammar points back to its owning connection.
-                    if ($db::class === MySqlConnection::class && !in_array($db, $bootConnections, true)) {
+                    if (in_array($db::class, [MySqlConnection::class, PostgresConnection::class], true)
+                        && !in_array($db, $bootConnections, true)) {
                         $db->unsetTransactionManager();
                         $db->unsetEventDispatcher();
                         (function (): void {

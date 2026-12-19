@@ -273,34 +273,46 @@ def load(port, pid, c, case, seconds, log, measured):
         return dict(path=path,c=c,requests=n,elapsed_us=elapsed,rps=n*1e6/elapsed,
                     p50_ms=p50/1000,p95_ms=p95/1000,p99_ms=p99/1000,**metrics)
 
-# No load or competitor builds: verify the ordinary Laravel SQL lifecycle
+# Before competitor builds, verify the ordinary Laravel SQL lifecycle
 # first, using an identical app and database on loopback HTTP for both arms.
 if os.environ.get("LARAVEL_SQL_PARITY") == "1":
-    assert engine == "mysql"
+    assert mode == "isekai"
     result = {}
     for arm in ("isekai-internal", "isekai-pool"):
         folder = out / arm
         folder.mkdir()
         try:
-            with start(arm, folder) as (port, _):
+            with start(arm, folder) as (port, pid):
                 for _ in range(5):
                     verify(port)
                     assert json.loads(call(port, "POST", "/__db_pool_isolation"))["clean"] is True
+                # Exercise keep-alive under sustained load too: the prior
+                # failure was not visible to the short sequential probes.
+                for c in (1, 64):
+                    for case in cases:
+                        load(port, pid, c, case, 6, folder/f"{c}-{case[1].rsplit('/', 1)[1]}.txt", True)
+                verify(port)
                 empty()
             log = (folder / "server.log").read_text()
             for marker in ("TENSEKAI_CORE_DEFAULT_ACTIVE source=native-adapter",
-                           "contexts_per_owner=32 mysql_fiber_wait=true", "k128=on",
+                           "contexts_per_owner=32", "k128=on",
                            "ISEKAI_WARM_FIXED32_DRAINED"):
                 assert marker in log, marker
             assert "SAKER_NATIVE_RECYCLE " not in log, "native lifecycle recycled a worker"
-            stats = re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true", log)
+            if engine == "postgres":
+                stats = re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=\d+ drained=true", log)
+            else:
+                assert "mysql_fiber_wait=true" in log, "native MySQL suspension not active"
+                stats = re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true", log)
             assert stats and int(stats[2]) > 0 and int(stats[3]) > 0 and int(stats[4]) == 0, "native pool reuse/cleanup not verified"
             result[arm] = {"ok": True, "physical_leases_reused": int(stats[2]), "resets": int(stats[3])}
         except (AssertionError, RuntimeError, OSError, ValueError, http.client.HTTPException, sp.SubprocessError) as exc:
             result[arm] = {"ok": False, "reason": str(exc)[:400]}
         print("LARAVEL_SQL_PARITY", arm, compact(result[arm]), flush=True)
     (out / "parity.json").write_text(json.dumps(result, indent=2))
-    raise SystemExit(0 if all(item["ok"] for item in result.values()) else 1)
+    # The built-in arm is diagnostic. The unmodified benchmark may run only
+    # if the Composer package itself passed the same full preflight.
+    raise SystemExit(0 if result["isekai-pool"]["ok"] else 1)
 
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else ("isekai-pool","franken-octane","cairo-world"))

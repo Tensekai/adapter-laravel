@@ -13,9 +13,9 @@ jobs:
       matrix:
         include:
           - engine: postgres
-            mode: classic
+            mode: isekai
           - engine: mysql
-            mode: classic
+            mode: isekai
     name: ${{ matrix.engine }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -163,9 +163,6 @@ jobs:
           git -C _adapter rev-parse HEAD > results/adapter-commit.txt
           "$RUNNER_TEMP/laravel-php/bin/php" -n -v > results/tensekai-php.txt
           sha256sum runtime/php runtime/phrunner > results/native-build.txt
-      - name: Install pinned Laravel Worker and World references
-        if: matrix.mode == 'isekai'
-        run: bash _adapter/benchmarks/prepare-mysql-references.sh
       - name: Activate Composer adapter in the candidate fixture only
         if: matrix.mode == 'isekai'
         run: |
@@ -197,6 +194,21 @@ jobs:
           runtime/php -n -l "$app/vendor/tensekai/adapter-laravel/src/Laravel.php"
           runtime/php -n -l "$app/vendor/tensekai/adapter-laravel/src/Lifecycle.php"
           python3 -m py_compile _adapter/benchmarks/main-sql.py
+      - name: Verify sustained native Laravel lifecycle before building references
+        if: matrix.mode == 'isekai'
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          printf '%s\n' isekai=true > "$RUNNER_TEMP/laravel-app/Madosho"
+          if ! LARAVEL_SQL_PARITY=1 python3 -u _adapter/benchmarks/main-sql.py \
+            runtime/phrunner "$RUNNER_TEMP/candidate-mysql-app" \
+            "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/parity; then
+            for f in results/parity/*/server.log; do [ ! -f "$f" ] || tail -n 60 "$f"; done
+            exit 1
+          fi
+      - name: Install pinned Laravel Worker and World references
+        if: matrix.mode == 'isekai'
+        run: bash _adapter/benchmarks/prepare-mysql-references.sh
       - name: Prepare Classic front controller and references
         if: matrix.mode == 'classic'
         run: |
