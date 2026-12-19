@@ -321,7 +321,7 @@ if os.environ.get("LARAVEL_CLASSIC_COST_BREAKDOWN") == "1":
                     performance.setdefault((arm, route), []).append(row)
                 rows = [json.loads(call(port, "GET", "/__classic_cost")) for _ in range(24)]
                 for row in rows:
-                    assert row["ok"] and all(row[k] > 0 for k in ("to_handler_ns", "pdo_open_ns", "select_1_ns")), row
+                    assert row["ok"] and all(row[k] > 0 for k in ("to_handler_ns", "autoload_ns", "app_construct_ns", "bootstrap_ns", "route_to_handler_ns", "pdo_open_ns", "select_1_ns")), row
                 phases.setdefault(arm, []).extend(rows)
                 verify(port)
                 empty()
@@ -330,7 +330,7 @@ if os.environ.get("LARAVEL_CLASSIC_COST_BREAKDOWN") == "1":
         assert len(rows) == 96
         meta = {k:rows[0][k] for k in ("sapi","zts","php")}
         assert all(all(r[k] == v for k,v in meta.items()) for r in rows)
-        print("CLASSIC_REQUEST_PHASES", compact(dict(arm=arm, count=len(rows), **meta, **{k:statistics.median(r[k] for r in rows) for k in ("to_handler_ns","pdo_open_ns","select_1_ns")})), flush=True)
+        print("CLASSIC_REQUEST_PHASES", compact(dict(arm=arm, count=len(rows), **meta, **{k:statistics.median(r[k] for r in rows) for k in ("to_handler_ns","autoload_ns","app_construct_ns","bootstrap_ns","route_to_handler_ns","pdo_open_ns","select_1_ns")})), flush=True)
         for _, route, _ in suite:
             samples = performance[(arm, route)]
             assert len(samples) == 4

@@ -1,4 +1,4 @@
-name: Laravel Classic FPM cost breakdown
+name: Laravel Classic bootstrap stage profile
 on:
   push:
     branches: [benchmark/classic-cost-breakdown]
@@ -207,9 +207,17 @@ jobs:
           printf '%s\n' isekai=false > "$app/Madosho"
           cat > "$app/public/index.php" <<'PHP'
           <?php
-          define('FIXTURE_CLASSIC_START_NS', hrtime(true));
+          $profile = ($_SERVER['REQUEST_URI'] ?? '') === '/__classic_cost';
+          if ($profile) define('FIXTURE_CLASSIC_START_NS', hrtime(true));
           require dirname(__DIR__).'/vendor/autoload.php';
+          if ($profile) define('FIXTURE_CLASSIC_AUTOLOAD_NS', hrtime(true));
           $app = require dirname(__DIR__).'/bootstrap/app.php';
+          if ($profile) {
+              define('FIXTURE_CLASSIC_APP_NS', hrtime(true));
+              $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\BootProviders::class, static function () {
+                  define('FIXTURE_CLASSIC_BOOT_NS', hrtime(true));
+              });
+          }
           // The rollback canary reads this identifier; create it per Classic request.
           $app->instance('fixture.boot', bin2hex(random_bytes(8)));
           $app->instance('fixture.autoload', bin2hex(random_bytes(8)));
