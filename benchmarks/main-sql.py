@@ -23,6 +23,9 @@ mode = os.environ.get("LARAVEL_SQL_MODE", "isekai")
 engine = os.environ.get("SAKER_FIXTURE_DB_ENGINE", "mysql")
 assert engine in ("mysql", "postgres"), engine
 cairo_classic = os.environ.get("LARAVEL_SQL_CAIRO_CLASSIC") == "1"
+topology = os.environ.get("LARAVEL_CLASSIC_TOPOLOGY") == "1"
+if topology:
+    assert mode == "classic"
 assert mode in ("classic", "isekai"), mode
 if mode == "classic":
     assert os.environ.get("LARAVEL_SQL_PARITY") != "1"
@@ -125,6 +128,85 @@ def empty():
                "-e", "SELECT COUNT(*) FROM phrunner_bench_writes")
     assert cmd(*cmdline).strip() == "0", "Residual CRUD rows"
 
+def listen_port(excluded):
+    # Release the ephemeral reservation immediately before the actual listener starts.
+    while True:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        if port not in excluded:
+            excluded.add(port)
+            return port
+
+def wait_for_listener(port, process, label):
+    deadline = time.monotonic() + 90
+    while True:
+        if process.poll() is not None:
+            raise RuntimeError(f"{label} exited with {process.returncode}")
+        try:
+            with socket.create_connection(("127.0.0.1", port), .3):
+                return
+        except OSError:
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"{label} not ready on {port}")
+            time.sleep(.1)
+
+@contextlib.contextmanager
+def start_classic_topology(arm, folder, port, ini):
+    # A common HTTP proxy holds frontend behavior constant. One 4-thread
+    # server vs four 1-thread copies, identical binary/app/INI/CPU placement.
+    counts = [workers] if arm == "tensekai-classic-threads-proxy" else [1]*workers
+    ports = {port}
+    backends = []
+    processes = []
+    try:
+        with (folder / "server.log").open("wb") as fd:
+            for index, threads in enumerate(counts):
+                backend_port = listen_port(ports)
+                cfg = folder / f"backend-{index}.toml"
+                cfg.write_text(f'[server]\nlisten="127.0.0.1:{backend_port}"\nphp_threads={threads}\nmax_inflight={threads*32}\n'
+                               f'[application]\nroot={json.dumps(str(classic_app))}\npublic="public"\n'
+                               f'[php]\nini={json.dumps(str(ini))}\npersistent=false\nentrypoints=["/index.php"]\n')
+                proc = sp.Popen(["taskset","-c",service,str(binary),"--config",str(cfg)],
+                                cwd=classic_app,env=env,stdout=fd,stderr=sp.STDOUT)
+                processes.append(proc)
+                wait_for_listener(backend_port, proc, f"{arm} backend {index}")
+                verify(backend_port)
+                backends.append(backend_port)
+
+            upstream = "".join(f"server 127.0.0.1:{p};\n" for p in backends)
+            cfg = folder / "proxy.conf"
+            cfg.write_text(
+                "pid proxy.pid;\nworker_processes 2;\nerror_log stderr warn;\n"
+                "events { worker_connections 1024; }\nhttp {\n access_log off;\n"
+                " client_body_temp_path body;\n proxy_temp_path proxy;\n fastcgi_temp_path fastcgi;\n"
+                " uwsgi_temp_path uwsgi;\n scgi_temp_path scgi;\n"
+                " upstream origin {\n" + upstream + " keepalive 32;\n }\n"
+                f" server {{ listen 127.0.0.1:{port};\n"
+                "  location / { proxy_http_version 1.1; proxy_set_header Connection \"\";\n"
+                "   proxy_next_upstream off; proxy_pass http://origin; }\n }\n}\n"
+            )
+            proxy = sp.Popen(["taskset","-c",service,"/usr/sbin/nginx","-p",str(folder)+"/",
+                             "-c",str(cfg),"-g","daemon off;"],stdout=fd,stderr=sp.STDOUT)
+            processes.append(proxy)
+            wait_for_listener(port, proxy, f"{arm} frontend")
+        yield port, tuple(p.pid for p in processes)
+    finally:
+        # Stop frontend first so no new work arrives while origins drain.
+        errors = []
+        for proc in reversed(processes):
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except sp.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+            if proc.returncode not in (0, -15):
+                errors.append((proc.pid, proc.returncode))
+        if errors and sys.exc_info()[0] is None:
+            raise RuntimeError(f"{arm} process failures: {errors}")
+
 @contextlib.contextmanager
 def start(arm, folder):
     with socket.socket() as probe:
@@ -137,6 +219,10 @@ def start(arm, folder):
         "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
         "realpath_cache_size=0\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
+    if topology and arm.startswith("tensekai-classic-"):
+        with start_classic_topology(arm, folder, port, ini) as session:
+            yield session
+        return
     process = None
     docker = arm in ("franken-octane", "franken-classic", "nginx-fpm")
     name = "tensekai-mysql-franken"
@@ -243,6 +329,12 @@ def start(arm, folder):
                 assert process.returncode == 0, log.read_text()[-4000:]
 
 def measure_service(pid):
+    if isinstance(pid, tuple):
+        samples = [snapshot(root) for root in pid]
+        merged = {k: sum(sample[k] for sample in samples)
+                  for k in ("cpu_ticks", "minor", "major", "rss_kib", "pss_kib")}
+        merged["pids"] = sorted({n for sample in samples for n in sample["pids"]})
+        return merged
     if pid is not None:
         return snapshot(pid)
     raw=cmd("curl","-fsS","--max-time","10","--unix-socket","/var/run/docker.sock",
@@ -304,7 +396,9 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
 
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else ("isekai-pool","franken-octane","cairo-world"))
-if mode == "classic" and cairo_classic:
+if topology:
+    arms = ("tensekai-classic-threads-proxy","tensekai-classic-processes-proxy","nginx-fpm")
+elif mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
@@ -347,7 +441,7 @@ for block,order in enumerate(orders):
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
-        if arm == "tensekai-classic":
+        if arm.startswith("tensekai-classic"):
             assert "ISEKAI_WARM_FIXED32_READY" not in log, log[-4000:]
         (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
 expected=len(arms)*len(cases)*2*(1 if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" else len(orders))
