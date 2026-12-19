@@ -25,7 +25,7 @@ jobs:
       PHRUNNER_BENCH_SEED: disposable-only
       PHRUNNER_BENCH_PERSISTENT: '0'
     steps:
-      - name: Verify the successful main qualification
+      - name: Verify the qualified commit on main
         id: core
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,8 +35,12 @@ jobs:
           CORE_SHA="$(jq -er .sha <<<"$manifest")"
           CORE_RUN_ID="$(jq -er .run_id <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
+          # A successful qualification of the exact promoted commit is sufficient.
+          # Verify this commit is on main even if the identical artifact was built before promotion.
+          gh api "repos/Tensekai/Tensekai/compare/$CORE_SHA...main" |
+            jq -e --arg sha "$CORE_SHA" '.merge_base_commit.sha == $sha and (.status == "identical" or .status == "ahead")'
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
-            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .head_branch == "main" and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
+            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
           printf 'sha=%s\nrun_id=%s\n' "$CORE_SHA" "$CORE_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
