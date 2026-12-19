@@ -203,6 +203,12 @@ jobs:
             runtime/phrunner "$RUNNER_TEMP/candidate-mysql-app" \
             "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/parity; then
             for f in results/parity/*/server.log; do [ ! -f "$f" ] || tail -n 80 "$f"; done
+            if [ -f "$RUNNER_TEMP/candidate-mysql-app/octane-ci-boot.log" ]; then
+              cp "$RUNNER_TEMP/candidate-mysql-app/octane-ci-boot.log" results/
+              tail -n 40 results/octane-ci-boot.log
+            else
+              echo "LARAVEL_ISEKAI_OCTANE_ENTRY_NOT_OBSERVED"
+            fi
             exit 1
           fi
       - name: Prepare Classic front controller and references

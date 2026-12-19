@@ -8,6 +8,10 @@ use Laravel\Octane\RequestContext;
 use Laravel\Octane\OctaneServiceProvider;
 use Tensekai\Adapters\Laravel\Lifecycle;
 
+function isekai_octane_boot_trace(string $stage): void {
+    file_put_contents(__DIR__.'/octane-ci-boot.log', $stage.PHP_EOL, FILE_APPEND | LOCK_EX);
+}
+isekai_octane_boot_trace('fixture loaded');
 ini_set('display_errors', 'stderr');
 ini_set('log_errors', '1');
 try {
@@ -16,6 +20,7 @@ if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('SAKER_FIXTURE_DB') !== '1'
     throw new RuntimeException('The native Octane comparison is a CI fixture only');
 }
 require_once __DIR__.'/vendor/autoload.php';
+isekai_octane_boot_trace('Composer loaded');
 require_once __DIR__.'/isekai-octane-client.php';
 
 [$worker, $bootConnections] = phrunner_run_once(static function (): array {
@@ -25,17 +30,21 @@ require_once __DIR__.'/isekai-octane-client.php';
         throw new RuntimeException('Pinned Octane and adapter required');
     }
     $worker = new Worker(new ApplicationFactory(__DIR__), new IsekaiOctaneFixtureClient());
+    isekai_octane_boot_trace('upstream boot starting');
     $worker->boot();
+    isekai_octane_boot_trace('upstream boot returned');
     $app = $worker->application();
     if (!$app->getProvider(OctaneServiceProvider::class)) {
         throw new RuntimeException('Octane provider did not boot');
     }
     Lifecycle::materializeNeutralServices($app);
     $bootConnections = $app->resolved('db') ? $app->make('db')->getConnections() : [];
+    isekai_octane_boot_trace('worker ready '.$version);
     error_log('LARAVEL_ISEKAI_OCTANE_BOOT '.$version);
     return [$worker, $bootConnections];
     } catch (\Throwable $e) {
         error_log('LARAVEL_ISEKAI_OCTANE_BOOT_ERROR '.get_class($e).' '.$e->getMessage().' at '.basename($e->getFile()).':'.$e->getLine());
+        isekai_octane_boot_trace('worker boot exception: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
         throw $e;
     }
 });
@@ -66,6 +75,7 @@ phrunner_on_request(static function () use ($worker, $bootConnections): void {
 }, true);
 } catch (\Throwable $e) {
     error_log('LARAVEL_ISEKAI_OCTANE_ENTRY_ERROR '.get_class($e).' '.$e->getMessage().' at '.basename($e->getFile()).':'.$e->getLine());
+    isekai_octane_boot_trace('native entry exception: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
     throw $e;
 }
 
