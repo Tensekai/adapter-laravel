@@ -8,6 +8,9 @@ use Laravel\Octane\RequestContext;
 use Laravel\Octane\OctaneServiceProvider;
 use Tensekai\Adapters\Laravel\Lifecycle;
 
+ini_set('display_errors', 'stderr');
+ini_set('log_errors', '1');
+try {
 if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('SAKER_FIXTURE_DB') !== '1'
     || getenv('SAKER_COMPARE_OCTANE') !== '1') {
     throw new RuntimeException('The native Octane comparison is a CI fixture only');
@@ -16,6 +19,7 @@ require_once __DIR__.'/vendor/autoload.php';
 require_once __DIR__.'/isekai-octane-client.php';
 
 [$worker, $bootConnections] = phrunner_run_once(static function (): array {
+    try {
     $version = ltrim(\Composer\InstalledVersions::getPrettyVersion('laravel/octane') ?? '', 'v');
     if ($version !== '2.28.0' || !\Composer\InstalledVersions::isInstalled('tensekai/adapter-laravel')) {
         throw new RuntimeException('Pinned Octane and adapter required');
@@ -30,6 +34,10 @@ require_once __DIR__.'/isekai-octane-client.php';
     $bootConnections = $app->resolved('db') ? $app->make('db')->getConnections() : [];
     error_log('LARAVEL_ISEKAI_OCTANE_BOOT '.$version);
     return [$worker, $bootConnections];
+    } catch (\Throwable $e) {
+        error_log('LARAVEL_ISEKAI_OCTANE_BOOT_ERROR '.get_class($e).' '.$e->getMessage().' at '.basename($e->getFile()).':'.$e->getLine());
+        throw $e;
+    }
 });
 
 phrunner_on_request(static function () use ($worker, $bootConnections): void {
@@ -56,3 +64,8 @@ phrunner_on_request(static function () use ($worker, $bootConnections): void {
     }
     echo $body;
 }, true);
+} catch (\Throwable $e) {
+    error_log('LARAVEL_ISEKAI_OCTANE_ENTRY_ERROR '.get_class($e).' '.$e->getMessage().' at '.basename($e->getFile()).':'.$e->getLine());
+    throw $e;
+}
+

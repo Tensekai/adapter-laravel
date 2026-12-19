@@ -187,6 +187,13 @@ jobs:
           runtime/php -n -l "$app/public/index.php"
           runtime/php -n -l "$app/isekai-native-octane-fixture.php"
           runtime/php -n -l "$app/isekai-octane-client.php"
+          GITHUB_ACTIONS=true SAKER_FIXTURE_DB=1 SAKER_COMPARE_OCTANE=1 runtime/php -n -r '
+            $root=$argv[1]; require $root."/vendor/autoload.php"; require $root."/isekai-octane-client.php";
+            $worker = new \Laravel\Octane\Worker(new \Laravel\Octane\ApplicationFactory($root), new IsekaiOctaneFixtureClient());
+            $worker->boot();
+            if (!$worker->application()->getProvider(\Laravel\Octane\OctaneServiceProvider::class)) throw new \RuntimeException("CLI Octane provider missing");
+            fwrite(STDERR, "LARAVEL_ISEKAI_OCTANE_CLI_BOOT_OK\n");
+          ' "$app"
       - name: Gate real Isekai Octane under sustained SQL load
         run: |
           set -euo pipefail
