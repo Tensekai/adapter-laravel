@@ -11,7 +11,7 @@ port, concurrency, seconds = map(int, sys.argv[1:4])
 method, path, expected = sys.argv[4:]
 expected = expected.encode()
 assert 0 < port < 65536 and 1 <= concurrency <= 64 and 1 <= seconds <= 60
-assert method in ("GET", "POST") and path.startswith("/db/")
+assert method in ("GET", "POST") and (path.startswith("/db/") or path == "/probe?bench=1")
 assert ":" not in path
 start = None
 cutoff = None

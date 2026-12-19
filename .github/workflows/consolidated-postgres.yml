@@ -1,7 +1,7 @@
-name: Laravel Isekai unit-enum candidate benchmark
+name: Laravel Isekai and FrankenPHP with Octane
 on:
   push:
-    branches: [benchmark/isekai-unit-enum-candidate]
+    branches: [benchmark/isekai-octane-phases]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 45
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
-      LARAVEL_SQL_REFERENCE_ONLY: '1'
+      LARAVEL_SQL_REFERENCE_ONLY: '0'
       LARAVEL_SQL_DRAIN_LOAD: '1'
       PHP_INI_SCAN_DIR: ''
       SAKER_FIXTURE_DB_ENGINE: ${{ matrix.engine }}
@@ -165,12 +165,13 @@ jobs:
           git -C _adapter rev-parse HEAD > results/adapter-commit.txt
           "$RUNNER_TEMP/laravel-php/bin/php" -n -v > results/tensekai-php.txt
           sha256sum runtime/php runtime/phrunner > results/native-build.txt
-      - name: Activate Composer adapter in the candidate fixture only
-        if: matrix.mode == 'isekai'
+      - name: Install the same pinned Octane in candidate and references
+        run: bash _adapter/benchmarks/prepare-mysql-references.sh
+      - name: Activate real Octane Worker on the native Isekai SAPI
         run: |
           set -euo pipefail
-          cp -a "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/candidate-mysql-app"
           app="$RUNNER_TEMP/candidate-mysql-app"
+          cp _adapter/benchmarks/{isekai-native-octane-fixture,isekai-octane-client}.php "$app/"
           python3 - "$app" <<'PY'
           from pathlib import Path
           import sys
@@ -179,38 +180,23 @@ jobs:
           src = index.read_text()
           pos = "$warm=phrunner_run_once(static function(){"
           assert src.count(pos)==1
-          code = r"""
-          if (getenv('SAKER_FIXTURE_PACKAGED') === '1') {
-              require_once dirname(__DIR__).'/vendor/autoload.php';
-              $id=bin2hex(random_bytes(8));
-              if (!\Tensekai\Adapters\Laravel\Laravel::serve(static fn()=>fixture_application($id))) {
-                  throw new \RuntimeException('Composer Isekai entrypoint was not admitted');
-              }
-              return;
-          }
-          """
+          code = "require dirname(__DIR__).'/isekai-native-octane-fixture.php';\nreturn;\n"
           index.write_text(src.replace(pos,code+pos,1))
           (root / "Madosho").write_text("isekai=true\n")
           PY
           runtime/php -n -l "$app/public/index.php"
-          runtime/php -n -l "$app/vendor/tensekai/adapter-laravel/src/Laravel.php"
-          runtime/php -n -l "$app/vendor/tensekai/adapter-laravel/src/Lifecycle.php"
-          python3 -m py_compile _adapter/benchmarks/main-sql.py
-      - name: Verify sustained native Laravel lifecycle before building references
-        if: matrix.mode == 'isekai'
+          runtime/php -n -l "$app/isekai-native-octane-fixture.php"
+          runtime/php -n -l "$app/isekai-octane-client.php"
+      - name: Gate real Isekai Octane under sustained SQL load
         run: |
           set -euo pipefail
           ulimit -c 0
-          printf '%s\n' isekai=true > "$RUNNER_TEMP/laravel-app/Madosho"
           if ! LARAVEL_SQL_PARITY=1 python3 -u _adapter/benchmarks/main-sql.py \
             runtime/phrunner "$RUNNER_TEMP/candidate-mysql-app" \
-            "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/parity; then
-            for f in results/parity/*/server.log; do [ ! -f "$f" ] || tail -n 60 "$f"; done
+            "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/parity; then
+            for f in results/parity/*/server.log; do [ ! -f "$f" ] || tail -n 80 "$f"; done
             exit 1
           fi
-      - name: Install pinned Laravel Worker and World references
-        if: matrix.mode == 'isekai'
-        run: bash _adapter/benchmarks/prepare-mysql-references.sh
       - name: Prepare Classic front controller and references
         if: matrix.mode == 'classic'
         run: |

@@ -33,6 +33,8 @@ def compact(row):
     return json.dumps(row, separators=(",", ":"), ensure_ascii=True)
 
 cases = [
+    ("GET", "/probe?bench=1", '{"identity":null,"scope":null,"cookie":null,"header":null,"boot":null,"autoload":null}'),
+    ("GET", "/db/connect", '{"ok":true}'),
     ("GET", "/db/user", compact({"id": 42, "name": "Author 42"})),
     ("GET", "/db/search", compact([
         {"id": i, "title": f"Post {i}", "author": f"Author {(i-1)%100+1}"}
@@ -197,6 +199,7 @@ def start(arm, folder):
             else:
                 settings = dict(neutral, **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
                 app_root = candidate
+                settings.update(SAKER_COMPARE_OCTANE="1", SAKER_FIXTURE_LOCAL_APP="0", OCTANE_SERVER="tensekai")
                 if arm == "isekai-internal":
                     app_root = franken  # parity mode passes the identical, unmodified core fixture here
                     settings.pop("SAKER_FIXTURE_PACKAGED")
@@ -283,7 +286,7 @@ def load(port, pid, c, case, seconds, log, measured):
 if os.environ.get("LARAVEL_SQL_PARITY") == "1":
     assert mode == "isekai"
     result = {}
-    for arm in ("isekai-internal", "isekai-pool"):
+    for arm in ("isekai-pool",):
         folder = out / arm
         folder.mkdir()
         try:
@@ -303,6 +306,7 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
                            "contexts_per_owner=32", "k128=on",
                            "ISEKAI_WARM_FIXED32_DRAINED"):
                 assert marker in log, marker
+            assert "LARAVEL_ISEKAI_OCTANE_BOOT 2.28.0" in log, "real Octane Worker not verified"
             assert "SAKER_NATIVE_RECYCLE " not in log, "native lifecycle recycled a worker"
             if engine == "postgres":
                 stats = re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=\d+ drained=true", log)
@@ -361,6 +365,7 @@ for block,order in enumerate(orders):
             assert "TENSEKAI_CORE_DEFAULT_ACTIVE source=native-adapter" in log,log[-4000:]
             assert "contexts_per_owner=32" in log and "k128=on" in log,log[-4000:]
             assert "ISEKAI_WARM_FIXED32_DRAINED" in log,log[-4000:]
+            assert "LARAVEL_ISEKAI_OCTANE_BOOT 2.28.0" in log, log[-4000:]
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
