@@ -32,7 +32,13 @@ if (getenv('SAKER_ISEKAI_OCTANE') === '1') {
     $app->instance('fixture.boot',bin2hex(random_bytes(8)));
     $app->instance('fixture.autoload',bin2hex(random_bytes(8)));
     $app->scoped('fixture.scope',static fn()=>request()->header('X-Fixture-Identity'));
-    $GLOBALS['tensei_laravel_kernel']=Lifecycle::bootstrap($app,Request::create('/'));
+    // Classic creates a fresh app per request. Let Laravel's kernel bootstrap
+    // once, with that request, rather than first constructing a neutral one.
+    if (getenv('TENSEI_RESET_MODE')==='disposable' && getenv('SAKER_CLASSIC_STOCK_REQUEST')==='1') {
+        $GLOBALS['tensei_laravel_kernel']=$app->make(\Illuminate\Contracts\Http\Kernel::class);
+    } else {
+        $GLOBALS['tensei_laravel_kernel']=Lifecycle::bootstrap($app,Request::create('/'));
+    }
 }
 $GLOBALS['tensei_laravel_app']=$app;
 unset($app,$root);
