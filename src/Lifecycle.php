@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tensekai\Adapters\Laravel;
 
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\MySqlConnection;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -49,7 +50,7 @@ final class Lifecycle
     }
 
     /** Release all materialized PDOs without resolving lazy connections. */
-    public static function releaseDatabase(Application $app): void
+    public static function releaseDatabase(Application $app, array $bootConnections = []): void
     {
         if (!$app->resolved('db')) return;
         $failure = null;
@@ -83,7 +84,20 @@ final class Lifecycle
                 // wrapper has a callback bound to the manager; leaving it in
                 // the cache survives request cleanup. The native pool keeps
                 // ownership of the underlying physical connection.
-                try { $manager->purge($name); }
+                try {
+                    $manager->purge($name);
+                    // Only dispose of stock wrappers created after bootstrap.
+                    // Laravel's grammar points back to its owning connection.
+                    if ($db::class === MySqlConnection::class && !in_array($db, $bootConnections, true)) {
+                        $db->unsetTransactionManager();
+                        $db->unsetEventDispatcher();
+                        (function (): void {
+                            $this->queryGrammar = null;
+                            $this->schemaGrammar = null;
+                            $this->reconnector = null;
+                        })->call($db);
+                    }
+                }
                 catch (\Throwable $e) { $failure ??= $e; }
                 unset($write, $read, $direct);
             }

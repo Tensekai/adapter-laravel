@@ -83,7 +83,7 @@ final class Laravel
         } finally {
             try {
                 try {
-                    Lifecycle::releaseDatabase($app);
+                    Lifecycle::releaseDatabase($app, $state[6]);
                 } finally {
                     try { self::restoreNeutralState($app, $state); }
                     finally { Facade::clearResolvedInstances(); }
@@ -175,7 +175,8 @@ final class Laravel
             return [Model::$booting, Model::$booted, Model::$bootedCallbacks,
                 Model::$traitInitializers, Model::$globalScopes, Model::$ignoreOnTouch];
         })->bindTo(null, Model::class)();
-        return [$baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics, $modelBaseline];
+        $bootConnections = $app->resolved('db') ? $app->make('db')->getConnections() : [];
+        return [$baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics, $modelBaseline, $bootConnections];
     }
 
     private static function restoreNeutralState(Application $app, array $state): void
