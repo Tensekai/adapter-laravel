@@ -23,6 +23,9 @@ mode = os.environ.get("LARAVEL_SQL_MODE", "isekai")
 engine = os.environ.get("SAKER_FIXTURE_DB_ENGINE", "mysql")
 assert engine in ("mysql", "postgres"), engine
 cairo_classic = os.environ.get("LARAVEL_SQL_CAIRO_CLASSIC") == "1"
+paired_abi = os.environ.get("LARAVEL_CLASSIC_PAIRED_ABI") == "1"
+if paired_abi:
+    assert mode == "classic"
 assert mode in ("classic", "isekai"), mode
 if mode == "classic":
     assert os.environ.get("LARAVEL_SQL_PARITY") != "1"
@@ -138,21 +141,25 @@ def start(arm, folder):
         "realpath_cache_size=0\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
     process = None
-    docker = arm in ("franken-octane", "franken-classic", "nginx-fpm")
+    docker = arm in ("franken-octane", "franken-classic", "nginx-fpm", "nginx-fpm-nts", "nginx-fpm-zts")
     name = "tensekai-mysql-franken"
     settings = env.copy()
     log = folder / "server.log"
     try:
         if docker:
-            if arm == "nginx-fpm":
+            if arm.startswith("nginx-fpm"):
                 cfg = folder / "nginx.conf"
                 tmpl = (pathlib.Path.cwd() / "benchmark-preflight/docker/nginx.conf").read_text()
                 assert tmpl.count("127.0.0.1:18080") == 1
                 cfg.write_text(tmpl.replace("127.0.0.1:18080", f"127.0.0.1:{port}"))
                 mount = "/etc/nginx/nginx.conf"
-                image = "tensekai-laravel-fpm"
+                image = "tensekai-paired-fpm" if paired_abi else "tensekai-laravel-fpm"
                 root = classic_app
-                extra = ()
+                if paired_abi:
+                    settings["PHP_PAIRED_VARIANT"] = arm.rsplit("-",1)[-1]
+                    extra = ("PHP_PAIRED_VARIANT",)
+                else:
+                    extra = ()
             else:
                 cfg = folder / "Caddyfile"
                 worker = " worker /app/public/index.php 4\n" if arm == "franken-octane" else ""
@@ -304,7 +311,9 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
 
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else ("isekai-pool","franken-octane","cairo-world"))
-if mode == "classic" and cairo_classic:
+if paired_abi:
+    arms = ("nginx-fpm-nts", "nginx-fpm-zts")
+elif mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
