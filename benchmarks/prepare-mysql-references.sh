@@ -49,11 +49,5 @@ cp "$cairo/vendor/cairophp/laravel/stubs/server.php" "$cairo/server.php"
 cp "$cairo/vendor/cairophp/laravel/config/cairo.php" "$cairo/config/cairo.php"
 sed -i "s/'max_requests' => 500/'max_requests' => 0/" "$cairo/config/cairo.php"
 grep -q "'max_requests' => 0" "$cairo/config/cairo.php"
-curl --proto '=https' -fsSL --retry 3 https://github.com/cairophp/cairo/releases/download/v0.16.1/cairo-php8.5-linux-amd64 -o "$RUNNER_TEMP/cairo"
-echo "cb60549005fbb5d329b3357c217d48772352d86fc40ee5b262012a218c87a269  $RUNNER_TEMP/cairo" | sha256sum -c -
-chmod +x "$RUNNER_TEMP/cairo"
-"$RUNNER_TEMP/cairo" version | tee results/cairo-version.txt
-"$RUNNER_TEMP/cairo" php -v | tee results/cairo-php.txt
-"$RUNNER_TEMP/cairo" php -m | tee results/cairo-modules.txt
-grep -qi '^pdo_mysql$' results/cairo-modules.txt
+bash _adapter/benchmarks/prepare-cairo-binary.sh
 bash _adapter/benchmarks/build-mysql-franken.sh

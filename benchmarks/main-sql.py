@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Same-host four-worker Laravel/MySQL comparison on a fresh seeded CI database."""
+"""Same-host four-worker Laravel SQL comparison on a fresh seeded CI database."""
 import base64
 import contextlib
 import statistics
@@ -20,6 +20,9 @@ if os.environ.get("GITHUB_ACTIONS") != "true":
     raise SystemExit("Disposable GitHub Actions fixture only")
 out.mkdir(parents=True, exist_ok=True)
 mode = os.environ.get("LARAVEL_SQL_MODE", "isekai")
+engine = os.environ.get("SAKER_FIXTURE_DB_ENGINE", "mysql")
+assert engine in ("mysql", "postgres"), engine
+cairo_classic = os.environ.get("LARAVEL_SQL_CAIRO_CLASSIC") == "1"
 assert mode in ("classic", "isekai"), mode
 if mode == "classic":
     assert os.environ.get("LARAVEL_SQL_PARITY") != "1"
@@ -45,32 +48,37 @@ client = ",".join(map(str, cpus[workers:workers*2] or cpus[:workers]))
 php = pathlib.Path(os.environ["TENSEKAI_BENCH_PHP"]).resolve()
 classic_app = pathlib.Path(os.environ["RUNNER_TEMP"]) / "classic-mysql-app" if mode == "classic" else None
 wrk_script = (pathlib.Path.cwd() / "benchmark-preflight/scripts/wrk.lua").resolve()
-env = {k: v for k, v in os.environ.items() if not k.startswith(("TENSEI_", "PHRUNNER_PROXY_", "PHRUNNER_NATIVE_", "SAKER_", "OCTANE_"))}
+env = {k: v for k, v in os.environ.items() if not k.startswith(("TENSEI_", "PHRUNNER_PROXY_", "PHRUNNER_NATIVE_", "PHRUNNER_PG_POOL_", "PHRUNNER_MYSQL_POOL_", "PHRUNNER_DB_POOL_", "SAKER_", "OCTANE_"))}
 env.update(
     PHP_INI_SCAN_DIR="", USE_ZEND_ALLOC="1", APP_ENV="testing", APP_DEBUG="false",
     APP_KEY="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", SESSION_DRIVER="array",
-    CACHE_STORE="array", LOG_CHANNEL="stderr", SAKER_FIXTURE_DB="1", SAKER_FIXTURE_LOCAL_APP="1"
+    CACHE_STORE="array", LOG_CHANNEL="stderr", SAKER_FIXTURE_DB="1", SAKER_FIXTURE_LOCAL_APP="1", SAKER_FIXTURE_DB_ENGINE=engine
 )
 forward = ("GITHUB_ACTIONS", "APP_ENV", "APP_DEBUG", "APP_KEY", "SESSION_DRIVER", "CACHE_STORE",
-           "LOG_CHANNEL", "SAKER_FIXTURE_DB", "SAKER_FIXTURE_LOCAL_APP", "PHRUNNER_BENCH_DSN",
+           "LOG_CHANNEL", "SAKER_FIXTURE_DB", "SAKER_FIXTURE_DB_ENGINE", "SAKER_FIXTURE_LOCAL_APP", "PHRUNNER_BENCH_DSN",
            "PHRUNNER_BENCH_USER", "PHRUNNER_BENCH_PASSWORD", "PHRUNNER_BENCH_SEED", "PHRUNNER_BENCH_PERSISTENT")
 def cmd(*args, timeout=60):
     return sp.check_output(args, text=True, timeout=timeout)
 
 # Reuse the official core MySQL profile. Do not override safety defaults.
 if mode == "isekai":
-    key = cmd("docker", "exec", "saker-fixture-mysql", "cat", "/var/lib/mysql/public_key.pem").replace("\x00", "").strip()
-    pem = re.fullmatch(r"-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+/=\s]+?)\s+-----END PUBLIC KEY-----", key)
-    assert pem, "Unexpected MySQL public key"
-    der = base64.b64decode("".join(pem.group(1).split()), validate=True)
-    rsa = sp.run(["openssl", "rsa", "-pubin", "-inform", "DER", "-pubout"], input=der,
-                 capture_output=True, check=True, timeout=10).stdout.decode("ascii")
-    pool = dict(PHRUNNER_DB_POOL_MAX_TOTAL="64", PHRUNNER_MYSQL_POOL_COUNT="1",
-                PHRUNNER_MYSQL_POOL_1_NAME="benchmark", PHRUNNER_MYSQL_POOL_1_UPSTREAM="127.0.0.1:13306",
-                PHRUNNER_MYSQL_POOL_1_USER="phrunner_ci", PHRUNNER_MYSQL_POOL_1_DB="phrunner_ci",
-                PHRUNNER_MYSQL_POOL_1_PASSWORD=env["PHRUNNER_BENCH_PASSWORD"],
-                PHRUNNER_MYSQL_POOL_1_RSA_PUBLIC_KEY=rsa, PHRUNNER_MYSQL_POOL_1_MAX="64",
-                PHRUNNER_MYSQL_POOL_1_KEEPALIVE_SECONDS="0")
+    if engine == "postgres":
+        pool = dict(PHRUNNER_PG_POOL_DSN="host=127.0.0.1 port=15432 dbname=phrunner_ci user=phrunner_ci password="
+                    +env["PHRUNNER_BENCH_PASSWORD"]+" sslmode=disable connect_timeout=5",
+                    PHRUNNER_PG_POOL_SIZE="64", PHRUNNER_NATIVE_PG_KEEPALIVE_SECONDS="0")
+    else:
+        key = cmd("docker", "exec", "saker-fixture-mysql", "cat", "/var/lib/mysql/public_key.pem").replace("\x00", "").strip()
+        pem = re.fullmatch(r"-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+/=\s]+?)\s+-----END PUBLIC KEY-----", key)
+        assert pem, "Unexpected MySQL public key"
+        der = base64.b64decode("".join(pem.group(1).split()), validate=True)
+        rsa = sp.run(["openssl", "rsa", "-pubin", "-inform", "DER", "-pubout"], input=der,
+                     capture_output=True, check=True, timeout=10).stdout.decode("ascii")
+        pool = dict(PHRUNNER_DB_POOL_MAX_TOTAL="64", PHRUNNER_MYSQL_POOL_COUNT="1",
+                    PHRUNNER_MYSQL_POOL_1_NAME="benchmark", PHRUNNER_MYSQL_POOL_1_UPSTREAM="127.0.0.1:13306",
+                    PHRUNNER_MYSQL_POOL_1_USER="phrunner_ci", PHRUNNER_MYSQL_POOL_1_DB="phrunner_ci",
+                    PHRUNNER_MYSQL_POOL_1_PASSWORD=env["PHRUNNER_BENCH_PASSWORD"],
+                    PHRUNNER_MYSQL_POOL_1_RSA_PUBLIC_KEY=rsa, PHRUNNER_MYSQL_POOL_1_MAX="64",
+                    PHRUNNER_MYSQL_POOL_1_KEEPALIVE_SECONDS="0")
 
     manifest = out/"manifest"
     manifest.mkdir()
@@ -105,6 +113,13 @@ def verify(port):
     return jit
 
 def empty():
+    if engine == "postgres":
+        count=cmd("docker", "exec", "-e", "PGPASSWORD="+env["PHRUNNER_BENCH_PASSWORD"],
+                  "saker-fixture-postgres", "psql", "-h", "127.0.0.1", "-p", "15432", "-U",
+                  "phrunner_ci", "-d", "phrunner_ci", "-XAt", "-v", "ON_ERROR_STOP=1",
+                  "-c", "SELECT COUNT(*) FROM phrunner_bench_writes")
+        assert count.strip()=="0", "Residual CRUD rows"
+        return
     cmdline = ("docker", "exec", "saker-fixture-mysql", "mysql", "-N", "-B", "-h127.0.0.1", "-P13306",
                "-uphrunner_ci", "-p"+env["PHRUNNER_BENCH_PASSWORD"], "phrunner_ci",
                "-e", "SELECT COUNT(*) FROM phrunner_bench_writes")
@@ -168,6 +183,10 @@ def start(arm, folder):
                                 CAIRO_WARM="/probe?bench=1", CAIRO_PHP_INI=str(ini))
                 args = [str(cairo_bin),"serve",str(cairo/"server.php"),"--threads",str(workers),"--php-ini",str(ini)]
                 cwd = cairo
+            elif arm == "cairo-classic":
+                cwd = classic_app
+                args = [str(cairo_bin), "serve", str(cwd/"public/index.php"),
+                        "--listen", f"127.0.0.1:{port}", "--threads", str(workers), "--php-ini", str(ini)]
             elif arm == "tensekai-classic":
                 cwd = classic_app
                 cfg = folder/"server.toml"
@@ -257,6 +276,7 @@ def load(port, pid, c, case, seconds, log, measured):
 # No load or competitor builds: verify the ordinary Laravel SQL lifecycle
 # first, using an identical app and database on loopback HTTP for both arms.
 if os.environ.get("LARAVEL_SQL_PARITY") == "1":
+    assert engine == "mysql"
     result = {}
     for arm in ("isekai-internal", "isekai-pool"):
         folder = out / arm
@@ -284,7 +304,9 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
 
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else ("isekai-pool","franken-octane","cairo-world"))
-orders = ((0,1,2),(1,2,0),(2,0,1))
+if mode == "classic" and cairo_classic:
+    arms += ("cairo-classic",)
+orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
                                            "available":cpus,"orders":orders},indent=2))
@@ -307,24 +329,30 @@ for block,order in enumerate(orders):
                     row.update(block=block,arm=arm)
                     all_samples.append(row)
                     (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
-                    print("LARAVEL_MYSQL_SAMPLE",compact(row),flush=True)
+                    print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)
             verify(port)
             empty()
         log=(folder/"server.log").read_text()
         if arm=="isekai-pool":
-            m=re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true",log)
+            if engine == "postgres":
+                m=re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=(\d+) drained=true",log)
+            else:
+                m=re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true",log)
+                assert re.search(r"MYSQL_NATIVE_PHYSICAL leases=[1-9]\d*",log),log[-4000:]
+                assert "contexts_per_owner=32 mysql_fiber_wait=true" in log,log[-4000:]
             assert m and int(m[2])>0 and int(m[3])>0 and int(m[4])==0,log[-4000:]
-            assert re.search(r"MYSQL_NATIVE_PHYSICAL leases=[1-9]\d*",log),log[-4000:]
             assert "TENSEKAI_CORE_DEFAULT_ACTIVE source=native-adapter" in log,log[-4000:]
-            assert "contexts_per_owner=32 mysql_fiber_wait=true" in log and "k128=on" in log,log[-4000:]
+            assert "contexts_per_owner=32" in log and "k128=on" in log,log[-4000:]
             assert "ISEKAI_WARM_FIXED32_DRAINED" in log,log[-4000:]
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
+        if arm == "cairo-classic":
+            assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
         if arm == "tensekai-classic":
             assert "ISEKAI_WARM_FIXED32_READY" not in log, log[-4000:]
         (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
 expected=len(arms)*len(cases)*2*(1 if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" else len(orders))
 assert len(all_samples)==expected
-print("LARAVEL_MYSQL_COMPARISON_OK",expected,flush=True)
+print(f"LARAVEL_{engine.upper()}_COMPARISON_OK",expected,flush=True)
 
 summary = []
 for c in (1,64):
