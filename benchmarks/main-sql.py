@@ -34,6 +34,8 @@ def compact(row):
 
 cases = [
     ("GET", "/probe?bench=1", '{"identity":null,"scope":null,"cookie":null,"header":null,"boot":null,"autoload":null}'),
+    ("GET", "/db/no-sql", '{"ok":true}'),
+    ("GET", "/db/get-pdo", '{"ok":true}'),
     ("GET", "/db/connect", '{"ok":true}'),
     ("GET", "/db/user", compact({"id": 42, "name": "Author 42"})),
     ("GET", "/db/search", compact([
@@ -42,6 +44,14 @@ cases = [
     ])),
     ("POST", "/db/crud", '{"ok":true}'),
 ]
+# Raw routes must have exactly the same payload as their framework counterparts.
+cases += [(method, path+"-raw", expected) for method,path,expected in cases if path in ("/db/user","/db/search")]
+screen_paths = {"/probe?bench=1","/db/no-sql","/db/get-pdo","/db/connect","/db/user"}
+all_cases = cases[:]
+if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PARITY") == "1":
+    cases = [case for case in cases if case[1] in screen_paths]
+native = candidate.with_name("native-mysql-app")
+candidate_arms = ("isekai-native", "isekai-octane")
 workers = 4
 cpus = sorted(os.sched_getaffinity(0))
 assert len(cpus) >= workers, cpus
@@ -82,21 +92,26 @@ if mode == "isekai":
                     PHRUNNER_MYSQL_POOL_1_RSA_PUBLIC_KEY=rsa, PHRUNNER_MYSQL_POOL_1_MAX="64",
                     PHRUNNER_MYSQL_POOL_1_KEEPALIVE_SECONDS="0")
 
-    manifest = out/"manifest"
-    manifest.mkdir()
-    neutral = dict(env, APP_RUNNING_IN_CONSOLE="false",
-                   APP_PACKAGES_CACHE=str(manifest/"packages.php"), APP_SERVICES_CACHE=str(manifest/"services.php"))
-    code = r"""require 'vendor/autoload.php'; $app=require 'bootstrap/app.php';
-    $app->instance('request',\Illuminate\Http\Request::create('/')); $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();"""
-    sp.run([str(php), "-n", "-r", code], cwd=candidate, env=neutral, check=True, timeout=60)
-    for path in (manifest/"packages.php", manifest/"services.php"):
-        assert path.is_file(), path
-        path.chmod(0o444)
+    manifests = {}
+    for arm, app in (("isekai-native", native), ("isekai-octane", candidate)):
+        manifest = out/("manifest-"+arm)
+        manifest.mkdir()
+        neutral = dict(env, APP_RUNNING_IN_CONSOLE="false",
+                       APP_PACKAGES_CACHE=str(manifest/"packages.php"), APP_SERVICES_CACHE=str(manifest/"services.php"))
+        if arm == "isekai-octane":
+            neutral.update(SAKER_COMPARE_OCTANE="1", OCTANE_SERVER="tensekai")
+        code = r"""require 'vendor/autoload.php'; $app=require 'bootstrap/app.php';
+        $app->instance('request',\Illuminate\Http\Request::create('/')); $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();"""
+        sp.run([str(php), "-n", "-r", code], cwd=app, env=neutral, check=True, timeout=60)
+        for path in (manifest/"packages.php", manifest/"services.php"):
+            assert path.is_file(), path
+            path.chmod(0o444)
+        manifests[arm] = neutral
 
-def call(port, method, path, expect=None):
+def call(port, method, path, expect=None, headers=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=12)
     try:
-        c.request(method, path, headers={"Accept": "application/json"})
+        c.request(method, path, headers={"Accept": "application/json", **(headers or {})})
         r = c.getresponse()
         body = r.read()
         assert r.status == 200, (method, path, r.status, body[:250])
@@ -107,6 +122,10 @@ def call(port, method, path, expect=None):
         c.close()
 
 def verify(port):
+    for who in ("tenant-A","tenant-B",None):
+        headers = {"X-Fixture-Identity":who} if who else {}
+        identity = json.loads(call(port,"GET","/probe?bench=1",headers=headers))
+        assert all(identity[key]==who for key in ("identity","scope","cookie","header")), identity
     for method, path, expect in cases:
         call(port, method, path, expect)
     assert json.loads(call(port, "POST", "/__db_rollback"))["rollback"] is True
@@ -197,14 +216,12 @@ def start(arm, folder):
                                f'[php]\nini={json.dumps(str(ini))}\npersistent=false\nentrypoints=["/index.php"]\n')
                 args = [str(binary), "--config", str(cfg)]
             else:
-                settings = dict(neutral, **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
-                app_root = candidate
-                settings.update(SAKER_COMPARE_OCTANE="1", SAKER_FIXTURE_LOCAL_APP="0", OCTANE_SERVER="tensekai")
-                if arm == "isekai-internal":
-                    app_root = franken  # parity mode passes the identical, unmodified core fixture here
-                    settings.pop("SAKER_FIXTURE_PACKAGED")
-                    settings.update(SAKER_COMPARE_CALLBACK="1", SAKER_FIXTURE_LOCAL_APP="0",
-                                    ISEKAI_NATIVE_WARM="1", ISEKAI_NATIVE_HTTP_DIRECT="1")
+                assert arm in candidate_arms, arm
+                settings = dict(manifests[arm], **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
+                app_root = native if arm == "isekai-native" else candidate
+                settings.update(SAKER_FIXTURE_LOCAL_APP="0")
+                if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
+                    settings.update(SAKER_ISEKAI_PHASE_PROFILE="1", PHRUNNER_PROXY_PROFILE="1")
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
                                f'[application]\nroot={json.dumps(str(app_root))}\n'
@@ -254,8 +271,24 @@ def measure_service(pid):
     return {"cpu_ns": stats["cpu_stats"]["cpu_usage"]["total_usage"],
             "cgroup_memory_kib": stats["memory_stats"]["usage"]/1024}
 
+def db_snapshot():
+    if engine == "mysql":
+        query = ("SELECT EVENT_NAME,SUM(COUNT_STAR) FROM "
+                 "performance_schema.events_statements_summary_by_account_by_event_name "
+                 "WHERE USER='phrunner_ci' AND COUNT_STAR>0 GROUP BY EVENT_NAME ORDER BY EVENT_NAME")
+        raw = cmd("docker","exec","saker-fixture-mysql","mysql","-uroot","-pphrunner-ci-root-only","-NB","-e",query)
+        result = {name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())}
+        raw = cmd("docker","exec","saker-fixture-mysql","mysql","-uroot","-pphrunner-ci-root-only","-NB","-e",
+                  "SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Com_reset_connection','Com_stmt_prepare','Com_stmt_execute','Com_stmt_close','Com_select','Com_set_option','Com_change_db','Com_rollback')")
+        result.update({"global:"+name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())})
+        return result
+    raw = cmd("docker","exec","saker-fixture-postgres","psql","-U","phrunner_ci","-d","postgres","-XAt","-v","ON_ERROR_STOP=1","-c",
+              "SELECT row_to_json(s) FROM (SELECT sessions,xact_commit,xact_rollback,tup_returned,tup_fetched,tup_inserted,tup_updated,tup_deleted FROM pg_stat_database WHERE datname='phrunner_ci') s")
+    return json.loads(raw)
+
 def load(port, pid, c, case, seconds, log, measured):
     method,path,want=case
+    db_before=db_snapshot() if measured else None
     before=measure_service(pid) if measured else None
     if os.environ.get("LARAVEL_SQL_DRAIN_LOAD") == "1":
         client_script = pathlib.Path(__file__).with_name("drained-http-load.py")
@@ -272,6 +305,8 @@ def load(port, pid, c, case, seconds, log, measured):
     assert n>0 and checked==n and bad==0 and elapsed>0, raw
     if measured:
         after=measure_service(pid)
+        db_after=db_snapshot()
+        db_delta={key:db_after.get(key,0)-db_before.get(key,0) for key in sorted(db_before.keys()|db_after.keys())}
         if pid is None:
             metrics=dict(cpu_us_per_response=(after["cpu_ns"]-before["cpu_ns"])/n/1000,
                          cgroup_memory_kib=after["cgroup_memory_kib"], accounting="docker-cgroup")
@@ -279,14 +314,14 @@ def load(port, pid, c, case, seconds, log, measured):
             metrics=dict(delta(before,after,n),accounting="proc-tree")
         assert metrics["cpu_us_per_response"]>0, metrics
         return dict(path=path,c=c,requests=n,elapsed_us=elapsed,rps=n*1e6/elapsed,
-                    p50_ms=p50/1000,p95_ms=p95/1000,p99_ms=p99/1000,**metrics)
+                    p50_ms=p50/1000,p95_ms=p95/1000,p99_ms=p99/1000, errors=bad, db_delta=db_delta,**metrics)
 
 # Before competitor builds, verify the ordinary Laravel SQL lifecycle
 # first, using an identical app and database on loopback HTTP for both arms.
 if os.environ.get("LARAVEL_SQL_PARITY") == "1":
     assert mode == "isekai"
     result = {}
-    for arm in ("isekai-pool",):
+    for arm in candidate_arms:
         folder = out / arm
         folder.mkdir()
         try:
@@ -297,8 +332,8 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
                 # Exercise keep-alive under sustained load too: the prior
                 # failure was not visible to the short sequential probes.
                 for c in (1, 64):
-                    for case in cases:
-                        load(port, pid, c, case, 6, folder/f"{c}-{case[1].rsplit('/', 1)[1]}.txt", True)
+                    for case in (case for case in cases if case[1] in screen_paths):
+                        load(port, pid, c, case, 2, folder/f"{c}-{case[1].rsplit('/', 1)[1]}.txt", True)
                 verify(port)
                 empty()
             log = (folder / "server.log").read_text()
@@ -306,7 +341,10 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
                            "contexts_per_owner=32", "k128=on",
                            "ISEKAI_WARM_FIXED32_DRAINED"):
                 assert marker in log, marker
-            assert "LARAVEL_ISEKAI_OCTANE_BOOT 2.28.0" in log, "real Octane Worker not verified"
+            if arm == "isekai-octane":
+                assert "LARAVEL_ISEKAI_OCTANE_BOOT 2.28.0" in log, "real Octane Worker not verified"
+            else:
+                assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, "native lifecycle recycled a worker"
             if engine == "postgres":
                 stats = re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=\d+ drained=true", log)
@@ -321,25 +359,28 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
     (out / "parity.json").write_text(json.dumps(result, indent=2))
     # The built-in arm is diagnostic. The unmodified benchmark may run only
     # if the Composer package itself passed the same full preflight.
-    raise SystemExit(0 if result["isekai-pool"]["ok"] else 1)
+    raise SystemExit(0 if all(result[arm]["ok"] for arm in candidate_arms) else 1)
 
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
-        else ("isekai-pool","franken-octane","cairo-world"))
+        else (*candidate_arms,"franken-octane","cairo-world"))
 if mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
+if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
+    arms = candidate_arms
+    cases = [case for case in cases if case[1] in screen_paths]
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
-                                           "available":cpus,"orders":orders},indent=2))
+                                           "available":cpus,"shared_client_service_cpu":bool(set(service.split(",")) & set(client.split(","))),"db_affinity":"unrestricted","orders":orders},indent=2))
 for block,order in enumerate(orders):
-    if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" and block>0:
+    if (os.environ.get("MYSQL_SCREEN_SMOKE")=="1" or os.environ.get("LARAVEL_SQL_SCREEN")=="1") and block>0:
         break
     for arm in (arms[i] for i in order):
         folder=out/f"{block}-{arm}"
         folder.mkdir()
         with start(arm,folder) as (port,pid):
             verify(port)
-            if arm=="isekai-pool":
+            if arm in candidate_arms:
                 for _ in range(8):
                     assert json.loads(call(port,"POST","/__db_pool_isolation"))["clean"] is True
             for c in ((1,64) if block%2==0 else (64,1)):
@@ -354,7 +395,7 @@ for block,order in enumerate(orders):
             verify(port)
             empty()
         log=(folder/"server.log").read_text()
-        if arm=="isekai-pool":
+        if arm in candidate_arms:
             if engine == "postgres":
                 m=re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=(\d+) drained=true",log)
             else:
@@ -365,14 +406,17 @@ for block,order in enumerate(orders):
             assert "TENSEKAI_CORE_DEFAULT_ACTIVE source=native-adapter" in log,log[-4000:]
             assert "contexts_per_owner=32" in log and "k128=on" in log,log[-4000:]
             assert "ISEKAI_WARM_FIXED32_DRAINED" in log,log[-4000:]
-            assert "LARAVEL_ISEKAI_OCTANE_BOOT 2.28.0" in log, log[-4000:]
+            if arm == "isekai-octane":
+                assert "LARAVEL_ISEKAI_OCTANE_BOOT 2.28.0" in log, log[-4000:]
+            else:
+                assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
         if arm == "tensekai-classic":
             assert "ISEKAI_WARM_FIXED32_READY" not in log, log[-4000:]
         (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
-expected=len(arms)*len(cases)*2*(1 if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" else len(orders))
+expected=len(arms)*len(cases)*2*(1 if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" or os.environ.get("LARAVEL_SQL_SCREEN")=="1" else len(orders))
 assert len(all_samples)==expected
 print(f"LARAVEL_{engine.upper()}_COMPARISON_OK",expected,flush=True)
 
@@ -382,8 +426,12 @@ for c in (1,64):
         row = {"c": c, "path": path, "arms": {}}
         for arm in arms:
             seq = [x for x in all_samples if x["arm"]==arm and x["c"]==c and x["path"]==path]
-            keys = ("rps", "p95_ms", "p99_ms", "cpu_us_per_response")
+            keys = ("rps", "p50_ms", "p95_ms", "p99_ms", "cpu_us_per_response")
             data = {key:statistics.median(x[key] for x in seq) for key in keys}
+            data["rps_min"]=min(x["rps"] for x in seq)
+            data["rps_max"]=max(x["rps"] for x in seq)
+            data["errors"]=sum(x["errors"] for x in seq)
+            data["db_delta"]={key:sum(x["db_delta"].get(key,0) for x in seq) for key in sorted(set().union(*(x["db_delta"] for x in seq)))}
             data["memory_accounting"] = seq[0]["accounting"]
             for key in ("cgroup_memory_kib", "rss_kib", "pss_kib", "rss_bytes", "pss_bytes"):
                 if all(key in x for x in seq):

@@ -49,5 +49,7 @@ cp "$cairo/vendor/cairophp/laravel/stubs/server.php" "$cairo/server.php"
 cp "$cairo/vendor/cairophp/laravel/config/cairo.php" "$cairo/config/cairo.php"
 sed -i "s/'max_requests' => 500/'max_requests' => 0/" "$cairo/config/cairo.php"
 grep -q "'max_requests' => 0" "$cairo/config/cairo.php"
-bash _adapter/benchmarks/prepare-cairo-binary.sh
-bash _adapter/benchmarks/build-mysql-franken.sh
+if [[ "${LARAVEL_SQL_DEFER_REFERENCE_BUILDS:-0}" != 1 ]]; then
+  bash _adapter/benchmarks/prepare-cairo-binary.sh
+  bash _adapter/benchmarks/build-mysql-franken.sh
+fi

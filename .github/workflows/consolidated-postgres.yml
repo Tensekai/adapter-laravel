@@ -1,7 +1,7 @@
-name: Laravel Isekai and FrankenPHP with Octane
+name: Laravel native and Octane cost attribution
 on:
   push:
-    branches: [benchmark/isekai-octane-phases]
+    branches: [benchmark/runtime-cost-octane-20261220]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
             mode: isekai
     name: ${{ matrix.engine }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_SQL_REFERENCE_ONLY: '0'
@@ -82,8 +82,9 @@ jobs:
           test "$(cat runtime/core-sha.txt)" = "$(git rev-parse HEAD)"
           test "$(cat runtime/core-feature.txt)" = core-default
           (cd runtime && sha256sum -c SHA256SUMS)
-          chmod +x runtime/phrunner runtime/php
-          ldd runtime/phrunner | tee /tmp/tensekai-bench-libraries.log
+          mv runtime/phrunner runtime/tensekai
+          chmod +x runtime/tensekai runtime/php
+          ldd runtime/tensekai | tee /tmp/tensekai-bench-libraries.log
           ! grep -q 'not found' /tmp/tensekai-bench-libraries.log
           mkdir -p "$RUNNER_TEMP/laravel-php/bin" results
           ln -s "$PWD/runtime/php" "$RUNNER_TEMP/laravel-php/bin/php"
@@ -164,27 +165,19 @@ jobs:
           git rev-parse HEAD > results/engine-commit.txt
           git -C _adapter rev-parse HEAD > results/adapter-commit.txt
           "$RUNNER_TEMP/laravel-php/bin/php" -n -v > results/tensekai-php.txt
-          sha256sum runtime/php runtime/phrunner > results/native-build.txt
+          sha256sum runtime/php runtime/tensekai > results/native-build.txt
       - name: Install the same pinned Octane in candidate and references
-        run: bash _adapter/benchmarks/prepare-mysql-references.sh
+        run: LARAVEL_SQL_DEFER_REFERENCE_BUILDS=1 bash _adapter/benchmarks/prepare-mysql-references.sh
       - name: Activate real Octane Worker on the native Isekai SAPI
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/candidate-mysql-app"
           cp _adapter/benchmarks/{isekai-native-octane-fixture,isekai-octane-client}.php "$app/"
-          python3 - "$app" <<'PY'
-          from pathlib import Path
-          import sys
-          root = Path(sys.argv[1])
-          index = root / "public/index.php"
-          src = index.read_text()
-          pos = "$warm=phrunner_run_once(static function(){"
-          assert src.count(pos)==1
-          code = "require dirname(__DIR__).'/isekai-native-octane-fixture.php';\nreturn;\n"
-          index.write_text(src.replace(pos,code+pos,1))
-          (root / "Madosho").write_text("isekai=true\n")
-          PY
-          runtime/php -n -l "$app/public/index.php"
+          python3 _adapter/benchmarks/prepare-cost-fixtures.py "$RUNNER_TEMP"
+          for arm in native candidate franken cairo; do
+            runtime/php -n -l "$RUNNER_TEMP/$arm-mysql-app/public/index.php"
+            runtime/php -n -l "$RUNNER_TEMP/$arm-mysql-app/routes/database.php"
+          done
           runtime/php -n -l "$app/isekai-native-octane-fixture.php"
           runtime/php -n -l "$app/isekai-octane-client.php"
           APP_ENV=testing APP_RUNNING_IN_CONSOLE=false APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= SESSION_DRIVER=array CACHE_STORE=array \
@@ -200,7 +193,7 @@ jobs:
           set -euo pipefail
           ulimit -c 0
           if ! LARAVEL_SQL_PARITY=1 python3 -u _adapter/benchmarks/main-sql.py \
-            runtime/phrunner "$RUNNER_TEMP/candidate-mysql-app" \
+            runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" \
             "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/parity; then
             for f in results/parity/*/server.log; do [ ! -f "$f" ] || tail -n 80 "$f"; done
             if [ -f "$RUNNER_TEMP/candidate-mysql-app/octane-ci-boot.log" ]; then
@@ -211,58 +204,23 @@ jobs:
             fi
             exit 1
           fi
-      - name: Prepare Classic front controller and references
-        if: matrix.mode == 'classic'
+      - name: Build references only after native HTTP acceptance
         run: |
-          set -euo pipefail
-          app="$RUNNER_TEMP/classic-mysql-app"
-          cp -a "$RUNNER_TEMP/laravel-app" "$app"
-          printf '%s\n' isekai=false > "$app/Madosho"
-          cat > "$app/public/index.php" <<'PHP'
-          <?php
-          require dirname(__DIR__).'/vendor/autoload.php';
-          $app = require dirname(__DIR__).'/bootstrap/app.php';
-          // The rollback canary reads this identifier; create it per Classic request.
-          $app->instance('fixture.boot', bin2hex(random_bytes(8)));
-          $app->instance('fixture.autoload', bin2hex(random_bytes(8)));
-          $app->handleRequest(\Illuminate\Http\Request::capture());
-          PHP
-          runtime/php -n -l "$app/public/index.php"
-          # FPM runs as www-data. Pre-create Laravel's generated manifests
-          # with the benchmark fixture, so it never needs a writable bind mount.
-          APP_RUNNING_IN_CONSOLE=false runtime/php -n -r '
-            $root = $argv[1];
-            require $root."/vendor/autoload.php";
-            $app = require $root."/bootstrap/app.php";
-            $app->instance("request", \Illuminate\Http\Request::create("/"));
-            $app->make(\Illuminate\Contracts\Http\Kernel::class)->bootstrap();
-          ' "$app"
-          chmod -R a+rX "$app"
-          sed -i 's/^pm.max_children = 8$/pm.max_children = 4/' benchmark-preflight/docker/fpm.conf
-          grep -Fx 'pm.max_children = 4' benchmark-preflight/docker/fpm.conf
-          if [ "$SAKER_FIXTURE_DB_ENGINE" = postgres ]; then
-            sed -i 's/nginx-light unzip git;/nginx-light unzip git libpq-dev;/' benchmark-preflight/docker/fpm.Dockerfile
-            grep -q 'git libpq-dev;' benchmark-preflight/docker/fpm.Dockerfile
-            printf '%s\n' "RUN if ! php -m | grep -xi pdo_pgsql; then docker-php-ext-install pdo_pgsql; fi" >> benchmark-preflight/docker/fpm.Dockerfile
-          fi
-          docker build -f benchmark-preflight/docker/fpm.Dockerfile -t tensekai-laravel-fpm benchmark-preflight
-          if [ "$SAKER_FIXTURE_DB_ENGINE" = postgres ]; then
-            docker run --rm --entrypoint php tensekai-laravel-fpm -m | grep -xi pdo_pgsql
-          fi
-          docker image inspect tensekai-laravel-fpm --format '{{.Id}} {{json .RepoDigests}}' > results/fpm-image.txt
-          docker run --rm tensekai-laravel-fpm php -v > results/fpm-php.txt
-          docker run --rm tensekai-laravel-fpm nginx -v > results/nginx-version.txt 2>&1
-          bash _adapter/benchmarks/build-mysql-franken.sh
           bash _adapter/benchmarks/prepare-cairo-binary.sh
+          bash _adapter/benchmarks/build-mysql-franken.sh
       - name: Benchmark identical Laravel SQL routes
         run: |
           set -euo pipefail
           ulimit -c 0
           python3 -m py_compile _adapter/benchmarks/main-sql.py
           candidate="$RUNNER_TEMP/candidate-mysql-app"
-          if [ "$LARAVEL_SQL_MODE" = classic ]; then candidate="$RUNNER_TEMP/classic-mysql-app"; fi
+          if ! LARAVEL_SQL_SCREEN=1 python3 -u _adapter/benchmarks/main-sql.py \
+            runtime/tensekai "$candidate" \
+            "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/screen; then
+            exit 1
+          fi
           if ! python3 -u _adapter/benchmarks/main-sql.py \
-            runtime/phrunner "$candidate" \
+            runtime/tensekai "$candidate" \
             "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare; then
             for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
             exit 1
