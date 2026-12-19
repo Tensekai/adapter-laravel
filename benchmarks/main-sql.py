@@ -11,6 +11,7 @@ import re
 import socket
 import subprocess as sp
 import sys
+import tempfile
 import time
 
 binary, candidate, franken, cairo, cairo_bin, out = (
@@ -23,6 +24,9 @@ mode = os.environ.get("LARAVEL_SQL_MODE", "isekai")
 engine = os.environ.get("SAKER_FIXTURE_DB_ENGINE", "mysql")
 assert engine in ("mysql", "postgres"), engine
 cairo_classic = os.environ.get("LARAVEL_SQL_CAIRO_CLASSIC") == "1"
+fpm_diagnostic = os.environ.get("LARAVEL_CLASSIC_FPM_DIAGNOSTIC") == "1"
+if fpm_diagnostic:
+    assert mode == "classic"
 assert mode in ("classic", "isekai"), mode
 if mode == "classic":
     assert os.environ.get("LARAVEL_SQL_PARITY") != "1"
@@ -126,6 +130,71 @@ def empty():
     assert cmd(*cmdline).strip() == "0", "Residual CRUD rows"
 
 @contextlib.contextmanager
+def diagnostic_fpm(arm, folder, port, ini):
+    name="tensekai-mysql-franken"  # same accounting endpoint as other Docker references
+    target="/bench-fpm/php.sock"
+    process=None
+    root=classic_app
+    with tempfile.TemporaryDirectory(prefix="fpm-diag-") as scratch:
+        private=pathlib.Path(scratch).resolve()
+        socket_dir=private/"socket"
+        socket_dir.mkdir(mode=0o711)
+        sock=socket_dir/"php.sock"
+        fpm=folder/"fpm.conf"
+        base=(pathlib.Path.cwd()/"benchmark-preflight/docker/fpm.conf").read_text()
+        assert base.count("listen = 127.0.0.1:19000")==1 and base.count("pm.max_children = 4")==1
+        fpm.write_text(base.replace("listen = 127.0.0.1:19000",f"listen = {target}\nlisten.mode = 0666"))
+        args=["docker","run","-d","--name",name,"--network","host","--cpuset-cpus="+service,
+              "-v",f"{root}:{root}","-v",f"{socket_dir}:/bench-fpm",
+              "-v",f"{fpm}:/usr/local/etc/php-fpm.d/zzzz-benchmark.conf:ro",
+              "-v",f"{ini}:/usr/local/etc/php/conf.d/zzzz-tensekai.ini:ro"]
+        for key in forward:
+            args+=["-e",f"{key}={env[key]}"]
+        image="tensekai-laravel-fpm"
+        if arm=="nginx-fpm":
+            cfg=folder/"nginx.conf"
+            source=(pathlib.Path.cwd()/"benchmark-preflight/docker/nginx.conf").read_text()
+            assert source.count("127.0.0.1:18080")==1 and source.count("127.0.0.1:19000")==1
+            cfg.write_text(source.replace("127.0.0.1:18080",f"127.0.0.1:{port}")
+                           .replace("127.0.0.1:19000",f"unix:{target}").replace("/app/public",str(root/"public")))
+            args+=["-v",f"{cfg}:/etc/nginx/nginx.conf:ro",image]
+        else:
+            args+=["--entrypoint","php-fpm",image,"-F"]
+        try:
+            cmd(*args)
+            deadline=time.monotonic()+60
+            while not sock.is_socket():
+                if time.monotonic()>deadline:raise RuntimeError(f"{arm}: FPM Unix socket not ready")
+                time.sleep(.1)
+            if arm=="tensekai-fpm":
+                cfg=folder/"server.toml"
+                cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
+                               f'[application]\nroot={json.dumps(str(root))}\npublic="public"\n'
+                               f'[php]\nclassic_fpm_socket={json.dumps(str(sock))}\nentrypoints=["/index.php"]\n')
+                with (folder/"server.log").open("wb") as log:
+                    process=sp.Popen(["taskset","-c",service,str(binary),"--config",str(cfg)],cwd=root,env=env,stdout=log,stderr=sp.STDOUT)
+            while True:
+                if process is not None and process.poll() is not None:
+                    raise RuntimeError((folder/"server.log").read_text()[-4000:])
+                try:
+                    with socket.create_connection(("127.0.0.1",port),.3):break
+                except OSError:
+                    if time.monotonic()>deadline:raise RuntimeError(f"{arm} HTTP listener not ready")
+                    time.sleep(.1)
+            yield port, ("combined",process.pid) if process is not None else None
+        finally:
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:process.wait(timeout=15)
+                except sp.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+            sp.run(["docker","stop","-t","15",name],capture_output=True,timeout=30)
+            log=sp.run(["docker","logs",name],capture_output=True,text=True,timeout=30)
+            (folder/"fpm.log").write_text(log.stdout+log.stderr)
+            sp.run(["docker","rm","-f",name],capture_output=True,timeout=30)
+
+@contextlib.contextmanager
 def start(arm, folder):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -137,6 +206,10 @@ def start(arm, folder):
         "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
         "realpath_cache_size=0\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
+    if fpm_diagnostic and arm in ("tensekai-fpm","nginx-fpm"):
+        with diagnostic_fpm(arm,folder,port,ini) as ready:
+            yield ready
+        return
     process = None
     docker = arm in ("franken-octane", "franken-classic", "nginx-fpm")
     name = "tensekai-mysql-franken"
@@ -243,13 +316,18 @@ def start(arm, folder):
                 assert process.returncode == 0, log.read_text()[-4000:]
 
 def measure_service(pid):
-    if pid is not None:
+    if pid is not None and not isinstance(pid,tuple):
         return snapshot(pid)
     raw=cmd("curl","-fsS","--max-time","10","--unix-socket","/var/run/docker.sock",
             "http://localhost/containers/tensekai-mysql-franken/stats?stream=false&one-shot=true")
     stats=json.loads(raw)
-    return {"cpu_ns": stats["cpu_stats"]["cpu_usage"]["total_usage"],
-            "cgroup_memory_kib": stats["memory_stats"]["usage"]/1024}
+    stats={"cpu_ns": stats["cpu_stats"]["cpu_usage"]["total_usage"],
+           "cgroup_memory_kib": stats["memory_stats"]["usage"]/1024}
+    if isinstance(pid,tuple):
+        origin=snapshot(pid[1])
+        stats["cpu_ns"]+=origin["cpu_ticks"]*1e9/os.sysconf("SC_CLK_TCK")
+        stats["frontend_pss_kib"]=origin["pss_kib"]
+    return stats
 
 def load(port, pid, c, case, seconds, log, measured):
     method,path,want=case
@@ -264,9 +342,11 @@ def load(port, pid, c, case, seconds, log, measured):
     assert n>0 and checked==n and bad==0 and elapsed>0, raw
     if measured:
         after=measure_service(pid)
-        if pid is None:
+        if pid is None or isinstance(pid,tuple):
             metrics=dict(cpu_us_per_response=(after["cpu_ns"]-before["cpu_ns"])/n/1000,
                          cgroup_memory_kib=after["cgroup_memory_kib"], accounting="docker-cgroup")
+            if isinstance(pid,tuple):
+                metrics.update(frontend_pss_kib=after["frontend_pss_kib"],accounting="php-fpm-cgroup-plus-tensekai-proc-tree")
         else:
             metrics=dict(delta(before,after,n),accounting="proc-tree")
         assert metrics["cpu_us_per_response"]>0, metrics
@@ -304,7 +384,9 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
 
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else ("isekai-pool","franken-octane","cairo-world"))
-if mode == "classic" and cairo_classic:
+if fpm_diagnostic:
+    arms = ("tensekai-classic","tensekai-fpm","nginx-fpm")
+elif mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
@@ -332,7 +414,10 @@ for block,order in enumerate(orders):
                     print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)
             verify(port)
             empty()
-        log=(folder/"server.log").read_text()
+        log_path=(folder/"server.log")
+        log=log_path.read_text() if log_path.is_file() else ""
+        if arm=="tensekai-fpm":
+            assert "TENSEKAI_CLASSIC_FPM_ACTIVE transport=unix" in log,log[-4000:]
         if arm=="isekai-pool":
             if engine == "postgres":
                 m=re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=(\d+) drained=true",log)
@@ -363,7 +448,7 @@ for c in (1,64):
             keys = ("rps", "p95_ms", "p99_ms", "cpu_us_per_response")
             data = {key:statistics.median(x[key] for x in seq) for key in keys}
             data["memory_accounting"] = seq[0]["accounting"]
-            for key in ("cgroup_memory_kib", "rss_kib", "pss_kib", "rss_bytes", "pss_bytes"):
+            for key in ("cgroup_memory_kib", "frontend_pss_kib", "rss_kib", "pss_kib", "rss_bytes", "pss_bytes"):
                 if all(key in x for x in seq):
                     data[key] = statistics.median(x[key] for x in seq)
             row["arms"][arm] = data
