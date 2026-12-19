@@ -32,11 +32,8 @@ final class Lifecycle
 
     public static function materializeNeutralServices(Application $app): void
     {
-        // On PHP < 8.6 Composer autoloads Symfony's SortDirection polyfill.
-        // Load the enum and both immutable cases before the world snapshot.
-        if (enum_exists(\SortDirection::class)) {
-            \SortDirection::cases();
-        }
+        // Leave enum case objects to the request that uses them. Materializing
+        // them here puts opaque Zend objects in the neutral bootstrap snapshot.
         foreach (['auth', 'view', 'events', 'router'] as $id) {
             if ($app->bound($id)) $app->make($id);
         }
