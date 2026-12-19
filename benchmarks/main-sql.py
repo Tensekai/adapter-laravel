@@ -254,9 +254,14 @@ def measure_service(pid):
 def load(port, pid, c, case, seconds, log, measured):
     method,path,want=case
     before=measure_service(pid) if measured else None
-    raw=cmd("taskset","-c",client,"wrk","-t"+str(min(c,4)),"-c"+str(c),"-d"+str(seconds)+"s",
-            "--timeout","12s","--latency","-s",str(wrk_script),f"http://127.0.0.1:{port}{path}",
-            "--",method,want,timeout=seconds+35)
+    if os.environ.get("LARAVEL_SQL_DRAIN_LOAD") == "1":
+        client_script = pathlib.Path(__file__).with_name("drained-http-load.py")
+        raw=cmd("taskset","-c",client,sys.executable,str(client_script),str(port),str(c),str(seconds),
+                method,path,want,timeout=seconds+35)
+    else:
+        raw=cmd("taskset","-c",client,"wrk","-t"+str(min(c,4)),"-c"+str(c),"-d"+str(seconds)+"s",
+                "--timeout","12s","--latency","-s",str(wrk_script),f"http://127.0.0.1:{port}{path}",
+                "--",method,want,timeout=seconds+35)
     log.write_text(raw)
     m=re.search(r"BENCH_METRIC requests=(\d+) checked=(\d+) bad=(\d+) duration_us=(\d+) p50_us=(\d+) p95_us=(\d+) p99_us=(\d+)",raw)
     assert m and "Socket errors:" not in raw and "Non-2xx or 3xx responses:" not in raw, raw

@@ -14,12 +14,15 @@ jobs:
         include:
           - engine: postgres
             mode: isekai
+          - engine: mysql
+            mode: isekai
     name: ${{ matrix.engine }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_SQL_REFERENCE_ONLY: '1'
+      LARAVEL_SQL_DRAIN_LOAD: '1'
       PHP_INI_SCAN_DIR: ''
       SAKER_FIXTURE_DB_ENGINE: ${{ matrix.engine }}
       LARAVEL_SQL_CAIRO_CLASSIC: '1'
