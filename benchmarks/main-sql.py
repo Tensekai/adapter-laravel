@@ -64,7 +64,7 @@ def cmd(*args, timeout=60):
 if mode == "isekai":
     if engine == "postgres":
         pool = dict(PHRUNNER_PG_POOL_DSN="host=127.0.0.1 port=15432 dbname=phrunner_ci user=phrunner_ci password="
-                    +env["PHRUNNER_BENCH_PASSWORD"]+" sslmode=disable connect_timeout=5",
+                    +env["PHRUNNER_BENCH_PASSWORD"]+" sslmode=disable connect_timeout=5 client_encoding=utf8",
                     PHRUNNER_PG_POOL_SIZE="64", PHRUNNER_NATIVE_PG_KEEPALIVE_SECONDS="0")
     else:
         key = cmd("docker", "exec", "saker-fixture-mysql", "cat", "/var/lib/mysql/public_key.pem").replace("\x00", "").strip()
