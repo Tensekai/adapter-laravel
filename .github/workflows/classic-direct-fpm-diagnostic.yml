@@ -1,7 +1,7 @@
-name: Laravel Classic direct FPM frontends diagnostic
+name: Laravel Classic matched HTTP and bootstrap attribution
 on:
   push:
-    branches: [benchmark/classic-direct-fpm-diagnostic]
+    branches: [benchmark/classic-cost-attribution-20261220]
     paths: [benchmarks/classic-direct-fpm-core.json]
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
             mode: classic
     name: ${{ matrix.engine }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_SQL_REFERENCE_ONLY: '1'
@@ -76,7 +76,7 @@ jobs:
           cargo build --release --bin phrunner
           mkdir -p "$RUNNER_TEMP/laravel-php/bin" results runtime
           ln -s "$PWD/.build/php/bin/php" runtime/php
-          ln -s "$PWD/target/release/phrunner" runtime/phrunner
+          ln -s "$PWD/target/release/phrunner" runtime/tensekai
           ln -s "$PWD/runtime/php" "$RUNNER_TEMP/laravel-php/bin/php"
           echo "TENSEKAI_BENCH_PHP=$PWD/runtime/php" >> "$GITHUB_ENV"
           printf '%s\n' 'release, stock PHP SDK settings, no PGO' > results/build-profile.txt
@@ -155,7 +155,7 @@ jobs:
           git rev-parse HEAD > results/engine-commit.txt
           git -C _adapter rev-parse HEAD > results/adapter-commit.txt
           "$RUNNER_TEMP/laravel-php/bin/php" -n -v > results/tensekai-php.txt
-          sha256sum runtime/php runtime/phrunner > results/native-build.txt
+          sha256sum runtime/php runtime/tensekai > results/native-build.txt
       - name: Prepare Classic front controller and references
         if: matrix.mode == 'classic'
         run: |
@@ -165,14 +165,29 @@ jobs:
           printf '%s\n' isekai=false > "$app/Madosho"
           cat > "$app/public/index.php" <<'PHP'
           <?php
+          $uri = $_SERVER['REQUEST_URI'] ?? '';
+          // Explicit diagnostic routes only; never used to represent Laravel throughput.
+          if ($uri === '/__classic_php_minimal') {header('Content-Type: application/json'); echo '{"ok":true}'; return;}
+          $profile = $uri === '/__classic_cost';
+          if ($profile) define('FIXTURE_CLASSIC_START_NS', hrtime(true));
           require dirname(__DIR__).'/vendor/autoload.php';
+          if ($uri === '/__classic_composer') {header('Content-Type: application/json'); echo '{"ok":true}'; return;}
+          if ($profile) define('FIXTURE_CLASSIC_AUTOLOAD_NS', hrtime(true));
           $app = require dirname(__DIR__).'/bootstrap/app.php';
+          if ($profile) {
+              define('FIXTURE_CLASSIC_APP_NS', hrtime(true));
+              $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\BootProviders::class, static function () {
+                  define('FIXTURE_CLASSIC_BOOT_NS', hrtime(true));
+              });
+          }
           // The rollback canary reads this identifier; create it per Classic request.
           $app->instance('fixture.boot', bin2hex(random_bytes(8)));
           $app->instance('fixture.autoload', bin2hex(random_bytes(8)));
           $app->handleRequest(\Illuminate\Http\Request::capture());
           PHP
           runtime/php -n -l "$app/public/index.php"
+          cat _adapter/benchmarks/classic-diagnostic-routes.php.inc >> "$app/routes/database.php"
+          runtime/php -n -l "$app/routes/database.php"
           # FPM runs as www-data. Pre-create Laravel's generated manifests
           # with the benchmark fixture, so it never needs a writable bind mount.
           APP_RUNNING_IN_CONSOLE=false runtime/php -n -r '
@@ -198,6 +213,7 @@ jobs:
           docker run --rm tensekai-laravel-fpm php -v > results/fpm-php.txt
           docker run --rm tensekai-laravel-fpm nginx -v > results/nginx-version.txt 2>&1
           docker run --rm --entrypoint php tensekai-laravel-fpm -r 'exit((PHP_ZTS || PHP_VERSION_ID !== 80513) ? 1 : 0);'
+          bash _adapter/benchmarks/build-mysql-franken.sh
       - name: Benchmark identical Laravel SQL routes
         run: |
           set -euo pipefail
@@ -206,7 +222,7 @@ jobs:
           candidate="$RUNNER_TEMP/candidate-mysql-app"
           if [ "$LARAVEL_SQL_MODE" = classic ]; then candidate="$RUNNER_TEMP/classic-mysql-app"; fi
           if ! python3 -u _adapter/benchmarks/main-sql.py \
-            runtime/phrunner "$candidate" \
+            runtime/tensekai "$candidate" \
             "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare; then
             for f in results/compare/*/server.log results/compare/*/fpm.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
             exit 1

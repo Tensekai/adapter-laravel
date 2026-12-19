@@ -37,6 +37,10 @@ def compact(row):
     return json.dumps(row, separators=(",", ":"), ensure_ascii=True)
 
 cases = [
+    ("GET", "/__classic_php_minimal", '{"ok":true}'),
+    ("GET", "/__classic_composer", '{"ok":true}'),
+    ("GET", "/__classic_no_db", '{"ok":true}'),
+    ("GET", "/db/connect", '{"ok":true}'),
     ("GET", "/db/user", compact({"id": 42, "name": "Author 42"})),
     ("GET", "/db/search", compact([
         {"id": i, "title": f"Post {i}", "author": f"Author {(i-1)%100+1}"}
@@ -329,12 +333,28 @@ def measure_service(pid):
         stats["frontend_pss_kib"]=origin["pss_kib"]
     return stats
 
+def db_snapshot():
+    if engine == "mysql":
+        query = ("SELECT EVENT_NAME,SUM(COUNT_STAR) FROM "
+                 "performance_schema.events_statements_summary_by_account_by_event_name "
+                 "WHERE USER='phrunner_ci' AND COUNT_STAR>0 GROUP BY EVENT_NAME ORDER BY EVENT_NAME")
+        raw = cmd("docker","exec","saker-fixture-mysql","mysql","-uroot","-pphrunner-ci-root-only","-NB","-e",query)
+        result = {name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())}
+        raw = cmd("docker","exec","saker-fixture-mysql","mysql","-uroot","-pphrunner-ci-root-only","-NB","-e",
+                  "SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Com_reset_connection','Com_stmt_prepare','Com_stmt_execute','Com_stmt_close','Com_select','Com_set_option','Com_change_db','Com_rollback')")
+        result.update({"global:"+name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())})
+        return result
+    raw = cmd("docker","exec","saker-fixture-postgres","psql","-U","phrunner_ci","-d","postgres","-XAt","-v","ON_ERROR_STOP=1","-c",
+              "SELECT row_to_json(s) FROM (SELECT sessions,xact_commit,xact_rollback,tup_returned,tup_fetched,tup_inserted,tup_updated,tup_deleted FROM pg_stat_database WHERE datname='phrunner_ci') s")
+    return json.loads(raw)
+
 def load(port, pid, c, case, seconds, log, measured):
     method,path,want=case
+    db_before=db_snapshot() if measured else None
     before=measure_service(pid) if measured else None
-    raw=cmd("taskset","-c",client,"wrk","-t"+str(min(c,4)),"-c"+str(c),"-d"+str(seconds)+"s",
-            "--timeout","12s","--latency","-s",str(wrk_script),f"http://127.0.0.1:{port}{path}",
-            "--",method,want,timeout=seconds+35)
+    client_script=pathlib.Path(__file__).with_name("drained-http-load.py")
+    raw=cmd("taskset","-c",client,sys.executable,str(client_script),str(port),str(c),str(seconds),
+            method,path,want,timeout=seconds+35)
     log.write_text(raw)
     m=re.search(r"BENCH_METRIC requests=(\d+) checked=(\d+) bad=(\d+) duration_us=(\d+) p50_us=(\d+) p95_us=(\d+) p99_us=(\d+)",raw)
     assert m and "Socket errors:" not in raw and "Non-2xx or 3xx responses:" not in raw, raw
@@ -342,6 +362,8 @@ def load(port, pid, c, case, seconds, log, measured):
     assert n>0 and checked==n and bad==0 and elapsed>0, raw
     if measured:
         after=measure_service(pid)
+        db_after=db_snapshot()
+        db_delta={key:db_after.get(key,0)-db_before.get(key,0) for key in sorted(db_before.keys()|db_after.keys())}
         if pid is None or isinstance(pid,tuple):
             metrics=dict(cpu_us_per_response=(after["cpu_ns"]-before["cpu_ns"])/n/1000,
                          cgroup_memory_kib=after["cgroup_memory_kib"], accounting="docker-cgroup")
@@ -351,7 +373,7 @@ def load(port, pid, c, case, seconds, log, measured):
             metrics=dict(delta(before,after,n),accounting="proc-tree")
         assert metrics["cpu_us_per_response"]>0, metrics
         return dict(path=path,c=c,requests=n,elapsed_us=elapsed,rps=n*1e6/elapsed,
-                    p50_ms=p50/1000,p95_ms=p95/1000,p99_ms=p99/1000,**metrics)
+                    p50_ms=p50/1000,p95_ms=p95/1000,p99_ms=p99/1000,errors=bad,db_delta=db_delta,**metrics)
 
 # No load or competitor builds: verify the ordinary Laravel SQL lifecycle
 # first, using an identical app and database on loopback HTTP for both arms.
@@ -385,13 +407,13 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
 arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else ("isekai-pool","franken-octane","cairo-world"))
 if fpm_diagnostic:
-    arms = ("tensekai-classic","tensekai-fpm","nginx-fpm")
+    arms = ("tensekai-classic","tensekai-fpm","nginx-fpm","franken-classic")
 elif mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
-                                           "available":cpus,"orders":orders},indent=2))
+                                           "available":cpus,"shared_client_service_cpu":bool(set(service.split(",")) & set(client.split(","))),"db_affinity":"unrestricted","orders":orders},indent=2))
 for block,order in enumerate(orders):
     if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" and block>0:
         break
@@ -413,6 +435,9 @@ for block,order in enumerate(orders):
                     (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
                     print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)
             verify(port)
+            probes=[json.loads(call(port,"GET","/__classic_cost")) for _ in range(24)]
+            assert all(p["ok"] for p in probes)
+            (folder/"phase-probes.json").write_text(json.dumps(probes,indent=2))
             empty()
         log_path=(folder/"server.log")
         log=log_path.read_text() if log_path.is_file() else ""
@@ -445,8 +470,11 @@ for c in (1,64):
         row = {"c": c, "path": path, "arms": {}}
         for arm in arms:
             seq = [x for x in all_samples if x["arm"]==arm and x["c"]==c and x["path"]==path]
-            keys = ("rps", "p95_ms", "p99_ms", "cpu_us_per_response")
+            keys = ("rps", "p50_ms", "p95_ms", "p99_ms", "cpu_us_per_response")
             data = {key:statistics.median(x[key] for x in seq) for key in keys}
+            data["rps_min"]=min(x["rps"] for x in seq)
+            data["rps_max"]=max(x["rps"] for x in seq)
+            data["errors"]=sum(x["errors"] for x in seq)
             data["memory_accounting"] = seq[0]["accounting"]
             for key in ("cgroup_memory_kib", "frontend_pss_kib", "rss_kib", "pss_kib", "rss_bytes", "pss_bytes"):
                 if all(key in x for x in seq):
