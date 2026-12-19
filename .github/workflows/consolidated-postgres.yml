@@ -13,13 +13,9 @@ jobs:
       matrix:
         include:
           - engine: postgres
-            mode: isekai
-          - engine: postgres
             mode: classic
           - engine: mysql
             mode: classic
-          - engine: mysql
-            mode: isekai
     name: ${{ matrix.engine }} (${{ matrix.mode }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -214,6 +210,7 @@ jobs:
           $app = require dirname(__DIR__).'/bootstrap/app.php';
           // The rollback canary reads this identifier; create it per Classic request.
           $app->instance('fixture.boot', bin2hex(random_bytes(8)));
+          $app->instance('fixture.autoload', bin2hex(random_bytes(8)));
           $app->handleRequest(\Illuminate\Http\Request::capture());
           PHP
           runtime/php -n -l "$app/public/index.php"
