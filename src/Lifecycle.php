@@ -32,9 +32,9 @@ final class Lifecycle
 
     public static function materializeNeutralServices(Application $app): void
     {
-        // PHP 8.5's immutable SortDirection cases are lazily first used by
-        // Laravel's query builder. Resolve them without running a query.
-        if (enum_exists(\SortDirection::class, false)) {
+        // On PHP < 8.6 Composer autoloads Symfony's SortDirection polyfill.
+        // Load the enum and both immutable cases before the world snapshot.
+        if (enum_exists(\SortDirection::class)) {
             \SortDirection::cases();
         }
         foreach (['auth', 'view', 'events', 'router'] as $id) {
