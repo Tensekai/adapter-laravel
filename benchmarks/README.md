@@ -1,0 +1,3 @@
+# Official Isekai HTTP benchmark
+
+The default workflow downloads the exact qualified combined PHP/Rust PGO + ThinLTO binary, not phrunner. It pins the core and adapter reference fixture, artifact digest, flags, and PHP 4 MiB realpath profile. It refuses mismatches and has no fallback. The reference is the isolated HTTP probe (not the shipping full server). All arms run sequentially on one runner to avoid CPU contention. The build/requalification recipe is permanently identified by adapter commit 1787d3faa2fd636c868ea18f8fa23d645261af3d and run 50618077523. The artifact expires in March 2027; requalify and pin its replacement before expiration. Classic and actual deployed-server benchmarks remain separate.

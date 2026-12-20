@@ -1,0 +1,187 @@
+name: Isekai canonical 22k - Laravel competitors
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/benchmark.yml','benchmarks/canonical-competitors.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screening:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Tensekai/Tensekai
+          ref: b16aaffb23763a8e4a4f1a7e43b51a9831d6b49c
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Tensekai/Tensekai
+          ref: ac5b5c6d482fc392db2ca96a5e1176a0c3822151
+          path: _canonical
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1787d3faa2fd636c868ea18f8fa23d645261af3d
+          path: _adapter
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: _control
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tensei-z29-laravel
+          path: pinned-laravel-inputs
+          github-token: ${{ github.token }}
+          repository: Tensekai/Tensekai
+          run-id: 49773405544
+      - name: Install full PHP SDK dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y build-essential pkg-config autoconf bison re2c curl xz-utils libxml2-dev libssl-dev libcurl4-openssl-dev libonig-dev libicu-dev libpq-dev libzip-dev libjpeg-dev libpng-dev libfreetype6-dev libsodium-dev libsqlite3-dev zlib1g-dev wrk gdb
+      - name: Resolve exact qualified artifact, no fallback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash _canonical/benchmarks/fetch-canonical-isekai.sh "$PWD/canonical-runtime"
+          mkdir -p z2-build/combined/target/release z2-build/combined/php/bin z2-build/b2 z2-results
+          install -m 0755 canonical-runtime/tensei-http-probe z2-build/combined/target/release/
+          install -m 0755 canonical-runtime/php z2-build/combined/php/bin/php
+          ln -s "$PWD/z2-build/combined/php" z2-build/b2/php
+          cp canonical-runtime/{SHA256SUMS,flags.json,cache-profile.ini,core-source.txt,adapter-source.txt} z2-results/
+      - name: Apply qualified client ini profile
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          for name in ('laravel-client.py','laravel-reference-client.py'):
+              p=Path('experiments/isekai-memory')/name
+              s=p.read_text()
+              assert 'realpath_cache_size=0' in s
+              lines=s.splitlines(True)
+              changed=0
+              for i,line in enumerate(lines):
+                  if 'realpath_cache_size=0' in line and 'write_text' in line:
+                      indent=line[:len(line)-len(line.lstrip())]
+                      lines[i]+=indent+"ini.write_text(ini.read_text().replace('realpath_cache_size=0','realpath_cache_size='+os.environ.get('TENSHI_TEST_REALPATH','0')))\n"
+                      changed+=1
+              assert changed==1,name
+              p.write_text(''.join(lines))
+          PYCODE
+      - name: Export Laravel 13 fixture
+        env:
+          PHP_INI_SCAN_DIR: ''
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/laravel-vendor"
+          printf '%s\n' '{"name":"saker/laravel-transfer-fixture","require":{"laravel/framework":"^13.0"},"config":{"platform":{"php":"8.5.13"}}}' > "$RUNNER_TEMP/laravel-vendor/composer.json"
+          cp "$PWD/pinned-laravel-inputs/laravel-composer.lock" "$RUNNER_TEMP/laravel-vendor/composer.lock"
+          z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/laravel-vendor" install --no-dev --no-interaction --no-scripts --prefer-dist
+          z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/laravel-vendor" check-platform-reqs --no-dev
+          cp "$RUNNER_TEMP/laravel-vendor/composer.lock" z2-results/laravel-composer.lock
+          python3 tests/laravel_native_lifecycle.py --vendor "$RUNNER_TEMP/laravel-vendor/vendor" --export-app "$RUNNER_TEMP/laravel-app" --output z2-results/laravel-fixture
+          python3 benchmarks/competitive_suite.py laravel "$RUNNER_TEMP/laravel-suite.json"
+      - name: Validate parallel drivers
+        run: |
+          python3 -m py_compile experiments/isekai-memory/laravel-parallel-screen.py experiments/isekai-memory/laravel-competitor-screen.py experiments/isekai-memory/laravel-reference-client.py
+          z2-build/combined/php/bin/php -n -l experiments/isekai-memory/laravel-screen-differential.php
+      - name: Prepare official competitor fixtures
+        env:
+          PHP_INI_SCAN_DIR: ''
+        run: |
+          set -euo pipefail
+          for engine in franken cairo; do
+            dir="$RUNNER_TEMP/$engine-vendor"
+            mkdir -p "$dir"
+            cp "$RUNNER_TEMP/laravel-vendor/composer.json" "$RUNNER_TEMP/laravel-vendor/composer.lock" "$dir/"
+            package=laravel/octane; version=2.28.0
+            if [[ "$engine" == cairo ]]; then package=cairophp/laravel; version=0.4.0; fi
+            z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$dir" require "$package:$version" --no-update --no-interaction
+            z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$dir" update "$package" --no-dev --no-interaction --no-scripts --prefer-dist
+            z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$dir" check-platform-reqs --no-dev
+            cp "$dir/composer.lock" "z2-results/$engine-composer.lock"
+            python3 - "$engine" <<'PY'
+          import json,pathlib,sys
+          def load(p):
+              return {v['name']:(v['version'],v.get('source',{}).get('reference'),v.get('dist',{}).get('reference')) for v in json.loads(pathlib.Path(p).read_text())['packages']}
+          old=load('z2-results/laravel-composer.lock')
+          new=load('z2-results/'+sys.argv[1]+'-composer.lock')
+          assert all(new.get(k)==v for k,v in old.items()),'competitor changed existing Laravel dependency'
+          print('REFERENCE_PACKAGES',sys.argv[1],{k:v for k,v in new.items() if k not in old})
+          PY
+            python3 tests/laravel_native_lifecycle.py --vendor "$dir/vendor" --export-app "$RUNNER_TEMP/$engine-app" --output "z2-results/$engine-fixture"
+          done
+          cp "$RUNNER_TEMP/cairo-app/vendor/cairophp/laravel/stubs/server.php" "$RUNNER_TEMP/cairo-app/server.php"
+          cp "$RUNNER_TEMP/cairo-app/vendor/cairophp/laravel/config/cairo.php" "$RUNNER_TEMP/cairo-app/config/cairo.php"
+          sed -i "s/'max_requests' => 500/'max_requests' => 0/" "$RUNNER_TEMP/cairo-app/config/cairo.php"
+          grep -q "'max_requests' => 0" "$RUNNER_TEMP/cairo-app/config/cairo.php"
+          curl -fSL --retry 3 https://github.com/cairophp/cairo/releases/download/v0.16.1/cairo-php8.5-linux-amd64 -o "$RUNNER_TEMP/cairo"
+          echo "cb60549005fbb5d329b3357c217d48772352d86fc40ee5b262012a218c87a269  $RUNNER_TEMP/cairo" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cairo"
+          "$RUNNER_TEMP/cairo" version | tee z2-results/cairo-version.txt
+          "$RUNNER_TEMP/cairo" php -v | tee z2-results/cairo-php.txt
+          sed -i 's|^FROM dunglas/frankenphp:1.14-php8.5-trixie$|FROM dunglas/frankenphp:1.14-php8.5-trixie@sha256:94e4b93b374810913d093166f516a04622bb93129808e6fa7ebbe1f20a2e6a7b|' benchmark-preflight/docker/franken.Dockerfile
+          grep -q '94e4b93b374810913d093166f516a04622bb93129808e6fa7ebbe1f20a2e6a7b' benchmark-preflight/docker/franken.Dockerfile
+          docker build -f benchmark-preflight/docker/franken.Dockerfile -t saker-competitive-franken benchmark-preflight
+          docker image inspect saker-competitive-franken --format '{{.Id}} {{json .RepoDigests}}' > z2-results/franken-image.txt
+          docker run --rm --entrypoint frankenphp saker-competitive-franken version | tee z2-results/franken-version.txt
+          docker run --rm --entrypoint php saker-competitive-franken -v | tee z2-results/franken-php.txt
+      - name: Install this checkout as a Composer package
+        env:
+          PHP_INI_SCAN_DIR: ''
+        run: |
+          set -euo pipefail
+          test "$(git -C _adapter rev-parse HEAD)" = "1787d3faa2fd636c868ea18f8fa23d645261af3d"
+          php="$PWD/z2-build/b2/php/bin/php"
+          root="$RUNNER_TEMP/laravel-vendor"
+          composer="$(command -v composer)"
+          "$php" -n "$composer" --working-dir="$root" config repositories.adapter path "$PWD/_adapter"
+          "$php" -n "$composer" --working-dir="$root" require 'tensekai/adapter-laravel:@dev' --no-update --no-interaction
+          "$php" -n "$composer" --working-dir="$root" update tensekai/adapter-laravel --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist
+          python3 - "$root/composer.lock" <<'PY'
+          import json,pathlib,sys
+          def packages(p):
+              return {v['name']:(v['version'],v.get('source'),v.get('dist')) for v in json.loads(pathlib.Path(p).read_text())['packages']}
+          baseline=packages('z2-results/laravel-composer.lock')
+          actual=packages(sys.argv[1])
+          assert set(actual)==set(baseline)|{'tensekai/adapter-laravel'}
+          assert all(actual[k]==v for k,v in baseline.items())
+          PY
+          cp "$root/composer.lock" z2-results/packaged-composer.lock
+          # The original exporter copies vendor, it does not retain the source link.
+          # Refresh the exact exported application consumed by the benchmark.
+          test -f "$RUNNER_TEMP/laravel-app/vendor/autoload.php"
+          cp -a "$root/vendor/." "$RUNNER_TEMP/laravel-app/vendor/"
+          "$php" -n -r '
+            require $argv[1] . "/vendor/autoload.php";
+            $package = "tensekai/adapter-laravel";
+            if (!\Composer\InstalledVersions::isInstalled($package)) exit(1);
+            $source = realpath((new \ReflectionClass(\Tensekai\Adapters\Laravel\Lifecycle::class))->getFileName());
+            $expected = realpath($argv[2] . "/src/Lifecycle.php");
+            if ($source === false || $source !== $expected) exit(2);
+            echo "Packaged Laravel lifecycle verified in exported application", PHP_EOL;
+          ' "$RUNNER_TEMP/laravel-app" "$PWD/_adapter"
+          cp _control/benchmarks/canonical-competitors.py experiments/isekai-memory/compare-packaged.py
+          "$php" -n -l _adapter/benchmarks/packaged-laravel-fixture.php
+          python3 -m py_compile experiments/isekai-memory/compare-packaged.py
+          git -C _adapter rev-parse HEAD > z2-results/adapter-commit.txt
+          git rev-parse HEAD > z2-results/runtime-commit.txt
+
+      - name: Paired official competitor screening
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          { uname -a; lscpu; cc --version; rustc -Vv; sha256sum z2-results/*composer.lock; } > z2-results/host.txt
+          export TENSHI_TEST_REALPATH=4M
+          export TENSEKAI_CANONICAL_FLAGS="$PWD/canonical-runtime/flags.json"
+          FRANKEN_APP="$RUNNER_TEMP/franken-app" CAIRO_APP="$RUNNER_TEMP/cairo-app" CAIRO_BINARY="$RUNNER_TEMP/cairo" TENSEKAI_PACKAGED_FIXTURE="$PWD/_adapter/benchmarks/packaged-laravel-fixture.php" python3 -u experiments/isekai-memory/compare-packaged.py z2-build "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/laravel-suite.json" z2-results/competitors
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canonical-isekai-laravel-comparison
+          path: z2-results
