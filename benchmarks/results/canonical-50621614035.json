@@ -1,0 +1,129 @@
+{
+  "report": {
+    "franken": {
+      "1": {
+        "rps": {
+          "isolated": 5456.5689382337805,
+          "reference": 2247.438681619426,
+          "ratio": 2.4289632962272982
+        },
+        "cpu_us_per_response": {
+          "isolated": 175.4704350247677,
+          "reference": 521.2824445468048,
+          "ratio": 0.3365339688152999
+        },
+        "p99_ms": {
+          "isolated": 0.346,
+          "reference": 0.5665,
+          "ratio": 0.613643437172849
+        }
+      },
+      "64": {
+        "rps": {
+          "isolated": 22217.042120145466,
+          "reference": 6528.234240535965,
+          "ratio": 3.4063809245332792
+        },
+        "cpu_us_per_response": {
+          "isolated": 156.54168587480586,
+          "reference": 554.0015177938515,
+          "ratio": 0.28245779966592005
+        },
+        "p99_ms": {
+          "isolated": 4.7170000000000005,
+          "reference": 15.1075,
+          "ratio": 0.3114206641431079
+        }
+      },
+      "singleton_isolation": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "cairo": {
+      "1": {
+        "rps": {
+          "isolated": 5456.5689382337805,
+          "reference": 3446.9931658948008,
+          "ratio": 1.588463922557449
+        },
+        "cpu_us_per_response": {
+          "isolated": 175.4704350247677,
+          "reference": 344.45725844383503,
+          "ratio": 0.5085360572465527
+        },
+        "p99_ms": {
+          "isolated": 0.346,
+          "reference": 0.358,
+          "ratio": 0.9666128289756014
+        }
+      },
+      "64": {
+        "rps": {
+          "isolated": 22217.042120145466,
+          "reference": 14287.818736951936,
+          "ratio": 1.5518796735979965
+        },
+        "cpu_us_per_response": {
+          "isolated": 156.54168587480586,
+          "reference": 255.99463799178557,
+          "ratio": 0.6111807975110009
+        },
+        "p99_ms": {
+          "isolated": 4.7170000000000005,
+          "reference": 8.4755,
+          "ratio": 0.5646668726834407
+        }
+      },
+      "singleton_isolation": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "original": {
+      "1": {
+        "rps": {
+          "isolated": 5456.5689382337805,
+          "reference": 5361.679038859279,
+          "ratio": 1.0198110713968074
+        },
+        "cpu_us_per_response": {
+          "isolated": 175.4704350247677,
+          "reference": 179.1510298978837,
+          "ratio": 0.981179392657459
+        },
+        "p99_ms": {
+          "isolated": 0.346,
+          "reference": 0.5055000000000001,
+          "ratio": 0.7156569847856156
+        }
+      },
+      "64": {
+        "rps": {
+          "isolated": 22217.042120145466,
+          "reference": 21778.252965161322,
+          "ratio": 1.0206869599045367
+        },
+        "cpu_us_per_response": {
+          "isolated": 156.54168587480586,
+          "reference": 160.40441194458583,
+          "ratio": 0.9745265344737895
+        },
+        "p99_ms": {
+          "isolated": 4.7170000000000005,
+          "reference": 4.865,
+          "ratio": 0.9734142513774626
+        }
+      }
+    }
+  },
+  "failures": {}
+}
