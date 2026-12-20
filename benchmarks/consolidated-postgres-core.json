@@ -19,5 +19,9 @@
   "four-arm": {
     "sha": "4848cb922020a8fb218293cdd184d866cce6445b",
     "run_id": 50516433891
+  },
+  "generator-pair": {
+    "sha": "83a19aedc9d7e1841918aebb03a55c89b720be79",
+    "run_id": 50562991635
   }
 }

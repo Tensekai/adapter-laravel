@@ -56,7 +56,7 @@ if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PA
     cases = [case for case in cases if case[1] in screen_paths]
 native = candidate.with_name("native-mysql-app")
 profile = os.environ.get("LARAVEL_SQL_PROFILE")
-candidate_arms = ("isekai-native", "isekai-octane") if profile == "four-arm" else (("isekai-native",) if profile in ("diagnostic", "native-compare", "hot-pair") else ("isekai-octane",))
+candidate_arms = ("isekai-native", "isekai-octane") if profile == "four-arm" else (("isekai-native",) if profile in ("diagnostic", "native-compare", "hot-pair", "generator-pair") else ("isekai-octane",))
 workers = 4
 cpus = sorted(os.sched_getaffinity(0))
 assert len(cpus) >= workers, cpus
@@ -305,7 +305,10 @@ def load(port, pid, c, case, seconds, log, measured):
     method,path,want=case
     db_before=db_snapshot() if measured else None
     before=measure_service(pid) if measured else None
-    if os.environ.get("LARAVEL_SQL_DRAIN_LOAD") == "1":
+    if os.environ.get("LARAVEL_NATIVE_LOAD_ACTIVE") == "1":
+        raw=cmd("taskset","-c",client,os.environ["TENSEKAI_NATIVE_LOAD"],str(port),str(c),str(seconds),
+                method,path,want,timeout=seconds+35)
+    elif os.environ.get("LARAVEL_SQL_DRAIN_LOAD") == "1":
         client_script = pathlib.Path(__file__).with_name("drained-http-load.py")
         raw=cmd("taskset","-c",client,sys.executable,str(client_script),str(port),str(c),str(seconds),
                 method,path,want,timeout=seconds+35)
@@ -385,6 +388,9 @@ if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
     route = os.environ["LARAVEL_SQL_DIAGNOSTIC_ROUTE"]
     cases = [case for case in cases if case[1] == route]
     assert len(cases) == 1, route
+if profile == "generator-pair":
+    arms=("isekai-native@python","isekai-native@curl")
+    cases=[case for case in cases if case[1] in ("/probe?bench=1","/db/no-sql")]
 if profile == "hot-pair":
     arms = ("isekai-native@round-robin","isekai-native@hot-world")
     cases = [case for case in cases if case[1] in screen_paths]
@@ -397,7 +403,9 @@ for block,order in enumerate(orders):
         break
     for label in (arms[i] for i in order):
         arm,_,variant=label.partition("@")
-        adaptive=(variant=="hot-world") if profile=="hot-pair" else None
+        adaptive=(variant=="hot-world") if profile=="hot-pair" else (True if profile=="generator-pair" else None)
+        if profile=="generator-pair":
+            os.environ["LARAVEL_NATIVE_LOAD_ACTIVE"]="1" if variant=="curl" else "0"
         folder=out/f"{block}-{label}"
         folder.mkdir()
         with start(arm,folder,adaptive) as (port,pid):

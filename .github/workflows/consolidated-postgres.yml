@@ -1,7 +1,7 @@
-name: Laravel official Octane and historical hot-world comparisons
+name: Laravel fixed-binary drained load generator attribution
 on:
   push:
-    branches: [benchmark/official-octane-hot-world-20261220]
+    branches: [benchmark/ise-load-generator-pair-20261220]
 permissions:
   contents: read
   actions: read
@@ -13,16 +13,7 @@ jobs:
         include:
           - engine: mysql
             mode: isekai
-            profile: four-arm
-          - engine: postgres
-            mode: isekai
-            profile: four-arm
-          - engine: mysql
-            mode: isekai
-            profile: hot-pair
-          - engine: postgres
-            mode: isekai
-            profile: hot-pair
+            profile: generator-pair
     name: ${{ matrix.engine }} (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -50,7 +41,7 @@ jobs:
           CORE_SHA="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].sha' <<<"$manifest")"
           CORE_RUN_ID="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].run_id' <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          if [ "$LARAVEL_SQL_PROFILE" != diagnostic ] && [ "$LARAVEL_SQL_PROFILE" != hot-pair ]; then
+          if [ "$LARAVEL_SQL_PROFILE" != diagnostic ] && [ "$LARAVEL_SQL_PROFILE" != hot-pair ] && [ "$LARAVEL_SQL_PROFILE" != generator-pair ]; then
             test "$CORE_SHA" = "4848cb922020a8fb218293cdd184d866cce6445b"
             test "$CORE_RUN_ID" = "50516433891"
           else
@@ -240,6 +231,19 @@ jobs:
             for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
             exit 1
           fi
+      - name: Compile the checked native load client
+        if: matrix.profile == 'generator-pair'
+        run: |
+          set -euo pipefail
+          cc -O2 -Wall -Wextra -Werror -pthread _adapter/benchmarks/drained-http-load.c $(pkg-config --cflags --libs libcurl) -o "$RUNNER_TEMP/tensekai-native-load"
+          sha256sum "$RUNNER_TEMP/tensekai-native-load" > results/load-client.sha256
+          echo "TENSEKAI_NATIVE_LOAD=$RUNNER_TEMP/tensekai-native-load" >> "$GITHUB_ENV"
+      - name: Compare Python and compiled HTTP clients, same fixture and adaptive runtime
+        if: matrix.profile == 'generator-pair'
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/generator-pair
       - name: Compare round-robin and historical hot-world admission on same binary
         if: matrix.profile == 'hot-pair'
         run: |
