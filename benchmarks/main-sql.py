@@ -241,8 +241,9 @@ def start(arm, folder, cache_mib=4, ready_batch=False, variant=""):
                 app_root = native if arm == "isekai-native" else candidate
                 settings.update(SAKER_FIXTURE_LOCAL_APP="0", SAKER_ISEKAI_READY_BATCH="1" if ready_batch else "0")
                 if restore_factorial:
-                    settings["SAKER_ISEKAI_CACHE"]="1" if variant in ("metadata","both") else "0"
-                    settings["ISEKAI_RESTORE_PLAN"]="1" if variant in ("write-plan","both") else "0"
+                    settings["SAKER_ISEKAI_CACHE"]="0"
+                    settings["ISEKAI_RESTORE_PLAN"]="0"
+                    settings["TENSEKAI_ZEND_VERIFY"]=variant
                 if probe_pair and os.environ.get("PROBE_DIAGNOSTIC")=="1":settings["SAKER_ISEKAI_PHASE_PROFILE"]="1"
                 if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1" or os.environ.get("LARAVEL_PAIR_PHASE") == "1":
                     settings.update(SAKER_ISEKAI_PHASE_PROFILE="1")
@@ -405,7 +406,7 @@ if pair_profile in ("cache-pair","scheduler-pair"):
         assert len(cases)==1
 if probe_pair:
     arms=("tensei-probe",) if os.environ.get("TENSEI_PROBE_TRAIN")=="1" else ("tensei-probe","isekai-native")
-    if restore_factorial: arms=tuple("isekai-native@"+v for v in ("baseline","metadata","write-plan","both"))
+    if restore_factorial: arms=tuple("isekai-native@"+v for v in ("legacy","historical","exhaustive"))
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -468,8 +469,8 @@ for block,order in enumerate(orders):
                 assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
             if restore_factorial:
-                assert ("ISEKAI_OPTIMIZATION cache=1" in log)==(variant in ("metadata","both")),log[-4000:]
-                assert ("ISEKAI_RESTORE_PLAN_ENABLED" in log)==(variant in ("write-plan","both")),log[-4000:]
+                assert f"mode={variant}" in log and "TENSEKAI_HTTP_EPOCH_POLICY" in log,log[-4000:]
+                assert "ISEKAI_OPTIMIZATION cache=1" not in log and "ISEKAI_RESTORE_PLAN_ENABLED" not in log,log[-4000:]
             if probe_pair and os.environ.get("PROBE_DIAGNOSTIC")=="1":
                 assert "ISEKAI_PHASE_PROFILE phase=zend_epoch_restore" in log,log[-4000:]
                 for line in log.splitlines():

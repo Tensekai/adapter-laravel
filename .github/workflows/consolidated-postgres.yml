@@ -1,7 +1,7 @@
-name: Isekai exact core - restore metadata and write-plan factorial
+name: Isekai production - historic vs legacy vs exhaustive readback
 on:
   push:
-    branches: [benchmark/isekai-restore-plan-fixed-20261220]
+    branches: [benchmark/isekai-production-historic-policy-20261220]
     paths: [benchmarks/consolidated-postgres-core.json, .github/workflows/consolidated-postgres.yml, benchmarks/main-sql.py, benchmarks/packaged-laravel-mysql-fixture.php]
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
             diagnostic: "1"
     name: ${{ matrix.engine }} (diagnostic ${{ matrix.diagnostic }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 145
     env:
       CARGO_PROFILE_RELEASE_LTO: thin
       CFLAGS: '-O2 -fno-lto -DTENSEI_ARENA_MIB=256'
@@ -51,10 +51,10 @@ jobs:
           CORE_SHA="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].sha' <<<"$manifest")"
           CORE_RUN_ID="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].run_id' <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          test "$CORE_SHA" = "35062312c69d4d08130250bda27c326e2b4ac7b5"
-          test "$CORE_RUN_ID" = "50618121201"
+          test "$CORE_SHA" = "28b12308114495e474be8f6177f3a2652e071f02"
+          test "$CORE_RUN_ID" = "50633043057"
           # Wait for the exact new core to finish its independent correctness gates.
-          for attempt in $(seq 1 100); do
+          for attempt in $(seq 1 180); do
             state="$(gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" --jq .status)"
             [ "$state" != completed ] || break
             sleep 30
