@@ -1,7 +1,7 @@
-name: Isekai probe vs qualified main - matched native load and phase attribution
+name: Isekai historical verification policy attribution - matched probe and core
 on:
   push:
-    branches: [benchmark/ise-probe-qualified-pair-20261220]
+    branches: [benchmark/isekai-historic-verification-attribution-20261220]
     paths: [benchmarks/consolidated-postgres-core.json, .github/workflows/consolidated-postgres.yml, benchmarks/main-sql.py, benchmarks/packaged-laravel-mysql-fixture.php]
 permissions:
   contents: read
@@ -324,6 +324,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-main-probe-${{ matrix.diagnostic }}
+          name: laravel-probe-verification-${{ matrix.diagnostic }}
           path: results
 

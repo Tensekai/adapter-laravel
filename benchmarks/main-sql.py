@@ -155,7 +155,7 @@ def empty():
     assert cmd(*cmdline).strip() == "0", "Residual CRUD rows"
 
 @contextlib.contextmanager
-def start(arm, folder, cache_mib=4, ready_batch=False):
+def start(arm, folder, cache_mib=4, ready_batch=False, variant=""):
     assert cache_mib in (4,8)
     assert not ready_batch or arm == "isekai-native"
     with socket.socket() as probe:
@@ -210,7 +210,7 @@ def start(arm, folder, cache_mib=4, ready_batch=False):
         else:
             if arm == "tensei-probe":
                 settings = dict(manifests["isekai-native"], TENSEI_BOOTSTRAP=str(pathlib.Path(__file__).with_name("packaged-laravel-mysql-fixture.php").resolve()),
-                    TENSEI_APP=str(native), TENSEI_RESET_MODE="tracked-verified", TENSEI_TRACKED_EPOCH="128",
+                    TENSEI_APP=str(native), TENSEI_RESET_MODE="tracked" if variant=="historic-policy" else "tracked-verified", TENSEI_TRACKED_EPOCH="128",
                     TENSEI_SCAN_VEC="128", TENSEI_NATIVE_PREFIX="all", TENSEI_MAP_COPY="block256",
                     TENSEI_NEUTRAL_BOOT="1", TENSEI_LARAVEL_NEUTRAL_SERVICES="1", SAKER_FIXTURE_LOCAL_APP="0",
                     SAKER_COMPARE_OCTANE="0", SAKER_ISEKAI_OCTANE="0")
@@ -400,7 +400,7 @@ if pair_profile in ("cache-pair","scheduler-pair"):
         cases=[case for case in cases if case[1]==os.environ["LARAVEL_PAIR_ROUTE"]]
         assert len(cases)==1
 if probe_pair:
-    arms=("tensei-probe",) if os.environ.get("TENSEI_PROBE_TRAIN")=="1" else ("tensei-probe","isekai-native")
+    arms=("tensei-probe",) if os.environ.get("TENSEI_PROBE_TRAIN")=="1" else ("tensei-probe@all-requests-verified","tensei-probe@historic-policy","isekai-native")
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -414,7 +414,7 @@ for block,order in enumerate(orders):
         ready_batch=variant=="ready-batch"
         folder=out/f"{block}-{arm_label}"
         folder.mkdir()
-        with start(arm,folder,cache_mib,ready_batch) as (port,pid):
+        with start(arm,folder,cache_mib,ready_batch,variant) as (port,pid):
             verify(port,probe=arm=="tensei-probe")
             if pair_profile in ("cache-pair","scheduler-pair"):
                 cache=json.loads(call(port,"GET","/__cache_probe"))
@@ -439,8 +439,13 @@ for block,order in enumerate(orders):
         log=(folder/"server.log").read_text()
         if arm=="tensei-probe":
             assert f"TENSEI_HTTP_DRAINED owners={workers}" in log,log[-4000:]
-            counts=[(int(a),int(b)) for a,b in re.findall(r"TENSEI_TRACKED_PROFILE mode=tracked-verified scans=(\d+) checks=(\d+)",log)]
-            assert len(counts)==workers and all(a==b and a>0 for a,b in counts),counts
+            # Historic arm is diagnostic attribution of the original K128 policy,
+            # not a change to the shipping runtime or its verification contract.
+            policy="tracked" if variant=="historic-policy" else "tracked-verified"
+            counts=[(int(a),int(b)) for a,b in re.findall(r"TENSEI_TRACKED_PROFILE mode="+policy+r" scans=(\d+) checks=(\d+)",log)]
+            assert len(counts)==workers and all(0<b<=a for a,b in counts),counts
+            if policy=="tracked-verified": assert all(a==b for a,b in counts),counts
+            assert log.count("TENSEI_EPOCH_SELFTEST_OK")==workers,log[-4000:]
             epochs=[int(n) for n in re.findall(r"TENSEI_EPOCH_PROFILE K=128[^\n]*\brearms=(\d+)",log)]
             assert len(epochs)==workers and sum(epochs)>0,epochs
             for line in log.splitlines():
