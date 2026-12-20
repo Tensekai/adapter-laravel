@@ -41,6 +41,7 @@ cases = [
     ("GET", "/__classic_php_minimal", '{"ok":true}'),
     ("GET", "/__classic_composer", '{"ok":true}'),
     ("GET", "/__classic_no_db", '{"ok":true}'),
+    ("GET", "/db/get-pdo", '{"ok":true}'),
     ("GET", "/db/connect", '{"ok":true}'),
     ("GET", "/db/user", compact({"id": 42, "name": "Author 42"})),
     ("GET", "/db/search", compact([
@@ -364,11 +365,15 @@ def measure_service(pid):
 
 def db_snapshot():
     if engine == "mysql":
-        query = ("SELECT EVENT_NAME,SUM(COUNT_STAR) FROM "
+        query = ("SELECT EVENT_NAME,SUM(COUNT_STAR),SUM(SUM_TIMER_WAIT) FROM "
                  "performance_schema.events_statements_summary_by_account_by_event_name "
                  "WHERE USER='phrunner_ci' AND COUNT_STAR>0 GROUP BY EVENT_NAME ORDER BY EVENT_NAME")
         raw = cmd("docker","exec","saker-fixture-mysql","mysql","-uroot","-pphrunner-ci-root-only","-NB","-e",query)
-        result = {name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())}
+        result = {}
+        for line in raw.splitlines():
+            name,count,timer=line.split("\t")
+            result[name]=int(count)
+            result["server_timer_ps:"+name]=int(timer)
         raw = cmd("docker","exec","saker-fixture-mysql","mysql","-uroot","-pphrunner-ci-root-only","-NB","-e",
                   "SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Com_reset_connection','Com_stmt_prepare','Com_stmt_execute','Com_stmt_close','Com_select','Com_set_option','Com_change_db','Com_rollback')")
         result.update({"global:"+name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())})
@@ -443,7 +448,7 @@ elif mode == "classic" and cairo_classic:
 paired=os.environ.get("LARAVEL_CLASSIC_CACHE_PAIR")=="1"
 if pool_pair:
     arms=("tensekai-classic@direct","tensekai-classic@native-pool")
-    cases=[case for case in cases if case[1] in ("/__classic_no_db","/db/connect","/db/user","/db/search","/db/crud")]
+    cases=[case for case in cases if case[1] in ("/__classic_no_db","/db/get-pdo","/db/connect","/db/user","/db/search","/db/crud")]
     if os.environ.get("LARAVEL_MYSQL_PATH_PAIR")=="1":
         assert engine=="mysql"
         arms=("tensekai-classic@direct","tensekai-classic@native-pool","tensekai-classic@physical-detached","tensekai-classic@physical-async-read")
@@ -496,6 +501,8 @@ for block,order in enumerate(orders):
             probes=[json.loads(call(port,"GET","/__classic_cost")) for _ in range(24)]
             assert all(p["ok"] for p in probes)
             (folder/"phase-probes.json").write_text(json.dumps(probes,indent=2))
+            phases={key:statistics.median(p[key] for p in probes)/1000 for key in probes[0] if key.endswith("_ns")}
+            print("CLASSIC_DB_PHASE_US",engine,arm_label,compact(phases),flush=True)
             empty()
         log_path=(folder/"server.log")
         log=log_path.read_text() if log_path.is_file() else ""
