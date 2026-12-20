@@ -15,5 +15,8 @@
   },
   "scripts": {
     "test": "@php tests/fallback.php"
+  },
+  "suggest": {
+    "laravel/octane": "Optional upstream Octane 2.28.0 worker integration in qualified Isekai deployments"
   }
 }

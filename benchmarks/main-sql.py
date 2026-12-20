@@ -55,7 +55,8 @@ all_cases = cases[:]
 if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PARITY") == "1":
     cases = [case for case in cases if case[1] in screen_paths]
 native = candidate.with_name("native-mysql-app")
-candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") in ("diagnostic", "native-compare") else ("isekai-octane",)
+profile = os.environ.get("LARAVEL_SQL_PROFILE")
+candidate_arms = ("isekai-native", "isekai-octane") if profile == "four-arm" else (("isekai-native",) if profile in ("diagnostic", "native-compare", "hot-pair") else ("isekai-octane",))
 workers = 4
 cpus = sorted(os.sched_getaffinity(0))
 assert len(cpus) >= workers, cpus
@@ -151,7 +152,7 @@ def empty():
     assert cmd(*cmdline).strip() == "0", "Residual CRUD rows"
 
 @contextlib.contextmanager
-def start(arm, folder):
+def start(arm, folder, adaptive=None):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -224,13 +225,15 @@ def start(arm, folder):
                 settings = dict(manifests[arm], **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
                 app_root = native if arm == "isekai-native" else candidate
                 settings.update(SAKER_FIXTURE_LOCAL_APP="0")
+                if adaptive is not None:
+                    settings["SAKER_ISEKAI_ADAPTIVE"]="1" if adaptive else "0"
                 if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
                     settings.update(SAKER_ISEKAI_PHASE_PROFILE="1")
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
                                f'[application]\nroot={json.dumps(str(app_root))}\n'
                                f'[php]\nini={json.dumps(str(ini))}\npersistent=true\n'
-                               + ('[php.isekai]\ncount=32\nprewarm=32\n' if arm == "isekai-octane" else ""))
+                               + ('[php.isekai]\ncount=32\nprewarm=32\n' if arm == "isekai-octane" or profile == "four-arm" else ""))
                 args = [str(binary), "--config", str(cfg)]
                 cwd = app_root
             with log.open("wb") as fd:
@@ -382,6 +385,9 @@ if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
     route = os.environ["LARAVEL_SQL_DIAGNOSTIC_ROUTE"]
     cases = [case for case in cases if case[1] == route]
     assert len(cases) == 1, route
+if profile == "hot-pair":
+    arms = ("isekai-native@round-robin","isekai-native@hot-world")
+    cases = [case for case in cases if case[1] in screen_paths]
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -389,10 +395,12 @@ all_samples=[]
 for block,order in enumerate(orders):
     if (os.environ.get("MYSQL_SCREEN_SMOKE")=="1" or os.environ.get("LARAVEL_SQL_SCREEN")=="1") and block>0:
         break
-    for arm in (arms[i] for i in order):
-        folder=out/f"{block}-{arm}"
+    for label in (arms[i] for i in order):
+        arm,_,variant=label.partition("@")
+        adaptive=(variant=="hot-world") if profile=="hot-pair" else None
+        folder=out/f"{block}-{label}"
         folder.mkdir()
-        with start(arm,folder) as (port,pid):
+        with start(arm,folder,adaptive) as (port,pid):
             verify(port)
             if arm in candidate_arms:
                 for _ in range(8):
@@ -402,7 +410,7 @@ for block,order in enumerate(orders):
                     key=route_filename(case[1])
                     load(port,pid,c,case,2,folder/f"{c}-{key}-warm.txt",False)
                     row=load(port,pid,c,case,6,folder/f"{c}-{key}.txt",True)
-                    row.update(block=block,arm=arm)
+                    row.update(block=block,arm=label,adaptive=adaptive)
                     all_samples.append(row)
                     (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
                     print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)
@@ -425,6 +433,8 @@ for block,order in enumerate(orders):
             else:
                 assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
+        if profile == "hot-pair":
+            assert ("ISEKAI_ADAPTIVE_READY" in log) == adaptive,log[-4000:]
         if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
             assert "ISEKAI_PHASE_PROFILE phase=zend_epoch_restore" in log, log[-4000:]
             assert "ISEKAI_SCHEDULER_PHASE" in log, log[-4000:]

@@ -1,7 +1,7 @@
-name: Laravel K128 upstream Octane neutral wiring gate
+name: Laravel official Octane and historical hot-world comparisons
 on:
   push:
-    branches: [benchmark/octane-neutral-wiring-20261220]
+    branches: [benchmark/official-octane-hot-world-20261220]
 permissions:
   contents: read
   actions: read
@@ -13,7 +13,16 @@ jobs:
         include:
           - engine: mysql
             mode: isekai
-            profile: octane-gate
+            profile: four-arm
+          - engine: postgres
+            mode: isekai
+            profile: four-arm
+          - engine: mysql
+            mode: isekai
+            profile: hot-pair
+          - engine: postgres
+            mode: isekai
+            profile: hot-pair
     name: ${{ matrix.engine }} (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -41,7 +50,7 @@ jobs:
           CORE_SHA="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].sha' <<<"$manifest")"
           CORE_RUN_ID="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].run_id' <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          if [ "$LARAVEL_SQL_PROFILE" != diagnostic ]; then
+          if [ "$LARAVEL_SQL_PROFILE" != diagnostic ] && [ "$LARAVEL_SQL_PROFILE" != hot-pair ]; then
             test "$CORE_SHA" = "4848cb922020a8fb218293cdd184d866cce6445b"
             test "$CORE_RUN_ID" = "50516433891"
           else
@@ -209,12 +218,12 @@ jobs:
             exit 1
           fi
       - name: Build references only after native HTTP acceptance
-        if: matrix.profile == 'native-compare'
+        if: matrix.profile == 'four-arm'
         run: |
           bash _adapter/benchmarks/prepare-cairo-binary.sh
           bash _adapter/benchmarks/build-mysql-franken.sh
       - name: Benchmark identical Laravel SQL routes
-        if: matrix.profile == 'native-compare'
+        if: matrix.profile == 'four-arm'
         run: |
           set -euo pipefail
           ulimit -c 0
@@ -231,6 +240,12 @@ jobs:
             for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
             exit 1
           fi
+      - name: Compare round-robin and historical hot-world admission on same binary
+        if: matrix.profile == 'hot-pair'
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/hot-pair
       - name: Profile native phases in separate processes per route
         if: matrix.profile == 'diagnostic'
         run: |

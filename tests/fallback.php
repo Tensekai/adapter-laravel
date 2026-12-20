@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Tensekai\Adapters\Laravel\Laravel;
+use Tensekai\Adapters\Laravel\Octane;
 
 require is_file(__DIR__.'/../vendor/autoload.php')
     ? __DIR__.'/../vendor/autoload.php'
@@ -13,7 +14,7 @@ function tensekai_request(callable $callback, bool $native = false): never { thr
 $factory = static fn () => throw new LogicException('Unexpected application bootstrap on stock PHP');
 foreach (['TENSEKAI_RUNTIME_MODE', 'TENSEKAI_RUNTIME_MODE=classic', 'TENSEKAI_RUNTIME_MODE=isekai'] as $env) {
     putenv($env);
-    if (Laravel::serve($factory) !== false) {
+    if (Laravel::serve($factory) !== false || Octane::serve(__DIR__) !== false) {
         throw new RuntimeException('Expected stock PHP to continue the Laravel entrypoint');
     }
 }

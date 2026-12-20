@@ -16,6 +16,23 @@ if (\Tensekai\Adapters\Laravel\Laravel::serve(fn () => require $appRoot.'/bootst
 
 The same source declaration is used for Classic and Isekai. No `warm`, `sandbox` or runtime flags are passed at the application level. A compatible Tensekai gateway qualifies the entrypoint and chooses the mode. In a verified Isekai worker the entrypoint (including Composer autoload) and neutral application bootstrap run before the snapshot is sealed. The worker dispatches subsequent requests through the registered handler, not the front controller. In Classic, Laravel owns its normal request lifecycle.
 
+## Optional Octane worker
+
+For applications that rely on Octane's lifecycle, install the pinned
+`laravel/octane:2.28.0` package and register its provider normally. Use
+the following **instead of** `Laravel::serve` in the front controller:
+
+~~~php
+if (\Tensekai\Adapters\Laravel\Octane::serve($appRoot)) return;
+~~~
+
+The adapter uses Octane's upstream Worker and sandbox with the same native
+K128 isolation, database release and retirement checks. No separate Octane
+HTTP server or FrankenPHP worker is used. Classic retains the ordinary
+Laravel entrypoint. Only supported buffered, stateless requests are qualified;
+a failed native operation is never replayed. This integration is a release
+candidate until the package-level HTTP, SQL and drain gates pass.
+
 ## Verification boundary
 
 The package check covers API shape and fallback on stock PHP. The engine must still recognize and qualify the Composer-loaded entrypoint, provide the native callbacks in its verified worker, and route only supported requests. Sessions, uploads, streamed/binary responses and incompatible applications must stay on Classic. No failed native dispatch is replayed. The historical K128 benchmark used a CI fixture, not this Composer package; rerun matched gates before quoting those numbers for this installation.
