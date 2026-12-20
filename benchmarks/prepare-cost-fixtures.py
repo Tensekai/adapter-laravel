@@ -35,6 +35,10 @@ for app in (native, octane, franken, root / "cairo-mysql-app"):
     routes = app / "routes/database.php"
     with routes.open("a") as stream:
         stream.write(r"""
+// Unmeasured evidence of effective INI and realpath usage after Laravel bootstrap.
+Route::get('/__cache_probe', static fn()=>response()->json([
+    'limit'=>ini_get('realpath_cache_size'), 'used_bytes'=>realpath_cache_size(), 'entries'=>count(realpath_cache_get())
+]));
 // Matched payloads, no application SQL in the first two routes.
 Route::get('/db/no-sql', static fn()=>response()->json(['ok'=>true]));
 Route::get('/db/get-pdo', static function () {

@@ -55,7 +55,7 @@ all_cases = cases[:]
 if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PARITY") == "1":
     cases = [case for case in cases if case[1] in screen_paths]
 native = candidate.with_name("native-mysql-app")
-candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") in ("diagnostic", "native-compare") else ("isekai-octane",)
+candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") in ("diagnostic", "native-compare", "cache-pair", "scheduler-pair") else ("isekai-octane",)
 workers = 4
 cpus = sorted(os.sched_getaffinity(0))
 assert len(cpus) >= workers, cpus
@@ -151,7 +151,9 @@ def empty():
     assert cmd(*cmdline).strip() == "0", "Residual CRUD rows"
 
 @contextlib.contextmanager
-def start(arm, folder):
+def start(arm, folder, cache_mib=4, ready_batch=False):
+    assert cache_mib in (4,8)
+    assert not ready_batch or arm == "isekai-native"
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -160,7 +162,7 @@ def start(arm, folder):
         "opcache.enable=1\nopcache.enable_cli=1\nopcache.validate_timestamps=0\n"
         "opcache.file_update_protection=0\nopcache.force_restart_timeout=0\nopcache.memory_consumption=128\nopcache.jit=tracing\n"
         "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
-        "realpath_cache_size=4M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
+        f"realpath_cache_size={cache_mib}M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
     process = None
     docker = arm in ("franken-octane", "franken-classic", "nginx-fpm")
@@ -223,8 +225,8 @@ def start(arm, folder):
                 assert arm in candidate_arms, arm
                 settings = dict(manifests[arm], **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
                 app_root = native if arm == "isekai-native" else candidate
-                settings.update(SAKER_FIXTURE_LOCAL_APP="0")
-                if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
+                settings.update(SAKER_FIXTURE_LOCAL_APP="0", SAKER_ISEKAI_READY_BATCH="1" if ready_batch else "0")
+                if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1" or os.environ.get("LARAVEL_PAIR_PHASE") == "1":
                     settings.update(SAKER_ISEKAI_PHASE_PROFILE="1")
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
@@ -375,6 +377,12 @@ if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
     route = os.environ["LARAVEL_SQL_DIAGNOSTIC_ROUTE"]
     cases = [case for case in cases if case[1] == route]
     assert len(cases) == 1, route
+pair_profile=os.environ.get("LARAVEL_SQL_PROFILE")
+if pair_profile in ("cache-pair","scheduler-pair"):
+    arms = ("isekai-native@4M","isekai-native@8M") if pair_profile=="cache-pair" else ("isekai-native@legacy","isekai-native@ready-batch")
+    if os.environ.get("LARAVEL_PAIR_PHASE")=="1":
+        cases=[case for case in cases if case[1]==os.environ["LARAVEL_PAIR_ROUTE"]]
+        assert len(cases)==1
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -382,11 +390,18 @@ all_samples=[]
 for block,order in enumerate(orders):
     if (os.environ.get("MYSQL_SCREEN_SMOKE")=="1" or os.environ.get("LARAVEL_SQL_SCREEN")=="1") and block>0:
         break
-    for arm in (arms[i] for i in order):
-        folder=out/f"{block}-{arm}"
+    for arm_label in (arms[i] for i in order):
+        arm,_,variant=arm_label.partition("@")
+        cache_mib=8 if variant=="8M" else 4
+        ready_batch=variant=="ready-batch"
+        folder=out/f"{block}-{arm_label}"
         folder.mkdir()
-        with start(arm,folder) as (port,pid):
+        with start(arm,folder,cache_mib,ready_batch) as (port,pid):
             verify(port)
+            if pair_profile in ("cache-pair","scheduler-pair"):
+                cache=json.loads(call(port,"GET","/__cache_probe"))
+                assert cache["limit"]==f"{cache_mib}M" and 0<cache["used_bytes"]<=cache_mib*1024*1024,cache
+                print("LARAVEL_CACHE_EVIDENCE",arm_label,compact(cache),flush=True)
             if arm in candidate_arms:
                 for _ in range(8):
                     assert json.loads(call(port,"POST","/__db_pool_isolation"))["clean"] is True
@@ -395,7 +410,7 @@ for block,order in enumerate(orders):
                     key=route_filename(case[1])
                     load(port,pid,c,case,2,folder/f"{c}-{key}-warm.txt",False)
                     row=load(port,pid,c,case,6,folder/f"{c}-{key}.txt",True)
-                    row.update(block=block,arm=arm)
+                    row.update(block=block,arm=arm_label,cache_mib=cache_mib,ready_batch=ready_batch)
                     all_samples.append(row)
                     (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
                     print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)
@@ -418,12 +433,14 @@ for block,order in enumerate(orders):
             else:
                 assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
-        if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
+        if pair_profile=="scheduler-pair":
+            assert ("ISEKAI_READY_BATCH owner=" in log)==ready_batch,log[-4000:]
+        if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1" or os.environ.get("LARAVEL_PAIR_PHASE") == "1":
             assert "ISEKAI_PHASE_PROFILE phase=zend_epoch_restore" in log, log[-4000:]
             assert "ISEKAI_SCHEDULER_PHASE" in log, log[-4000:]
             for line in log.splitlines():
                 if "ISEKAI_PHASE_PROFILE phase=" in line or "ISEKAI_SCHEDULER_PHASE" in line or "MYSQL_NATIVE_" in line or "POSTGRES_LIBPQ_POOL_STATS" in line:
-                    print("LARAVEL_PHASE_EVIDENCE", route, line, flush=True)
+                    print("LARAVEL_PHASE_EVIDENCE", arm_label, os.environ.get("LARAVEL_SQL_DIAGNOSTIC_ROUTE",os.environ.get("LARAVEL_PAIR_ROUTE","paired-mixed")), line, flush=True)
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
         if arm == "tensekai-classic":

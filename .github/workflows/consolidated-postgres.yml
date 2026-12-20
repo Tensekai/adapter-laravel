@@ -1,7 +1,7 @@
-name: Laravel K128 cache and isolated SQL attribution
+name: Laravel K128 paired cache, readiness and PostgreSQL references
 on:
   push:
-    branches: [benchmark/ise-native-and-octane-gates-20261220]
+    branches: [benchmark/ise-paired-cache-ready-20261220]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -17,16 +17,16 @@ jobs:
             profile: native-compare
           - engine: mysql
             mode: isekai
-            profile: native-compare
-          - engine: mysql
-            mode: isekai
-            profile: octane-gate
+            profile: cache-pair
           - engine: postgres
             mode: isekai
-            profile: diagnostic
+            profile: cache-pair
           - engine: mysql
             mode: isekai
-            profile: diagnostic
+            profile: scheduler-pair
+          - engine: postgres
+            mode: isekai
+            profile: scheduler-pair
     name: ${{ matrix.engine }} (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -54,20 +54,17 @@ jobs:
           CORE_SHA="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].sha' <<<"$manifest")"
           CORE_RUN_ID="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].run_id' <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          if [ "$LARAVEL_SQL_PROFILE" != diagnostic ]; then
-            test "$CORE_SHA" = "4848cb922020a8fb218293cdd184d866cce6445b"
-            test "$CORE_RUN_ID" = "50516433891"
-          else
-            test "$CORE_SHA" = "83a19aedc9d7e1841918aebb03a55c89b720be79"
-            test "$CORE_RUN_ID" = "50562991635"
-          fi
-          # Never download an artifact from an incomplete or failed qualification.
-          if [ "$LARAVEL_SQL_PROFILE" = diagnostic ]; then
-            for attempt in $(seq 1 60); do
+          if [ "$LARAVEL_SQL_PROFILE" = scheduler-pair ]; then
+            test "$CORE_SHA" = "577b41decabb83374a555f0b72ef4c4b7c073e81"
+            test "$CORE_RUN_ID" = "50567622459"
+            for attempt in $(seq 1 90); do
               state="$(gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" --jq .status)"
               [ "$state" != completed ] || break
               sleep 30
             done
+          else
+            test "$CORE_SHA" = "83a19aedc9d7e1841918aebb03a55c89b720be79"
+            test "$CORE_RUN_ID" = "50562991635"
           fi
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
             jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
@@ -244,21 +241,25 @@ jobs:
             for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
             exit 1
           fi
-      - name: Profile native phases in separate processes per route
-        if: matrix.profile == 'diagnostic'
+      - name: Paired native cache or scheduling comparison on the same binary
+        if: matrix.profile == 'cache-pair' || matrix.profile == 'scheduler-pair'
         run: |
           set -euo pipefail
           ulimit -c 0
-          for route in no-sql get-pdo connect user user-raw search search-raw crud; do
-            LARAVEL_SQL_DIAGNOSTIC=1 LARAVEL_SQL_DIAGNOSTIC_ROUTE="/db/$route" python3 -u _adapter/benchmarks/main-sql.py \
-              runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" \
-              "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" "results/profile-$route"
+          python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/paired
+      - name: Separate phase-only paired diagnostics
+        if: matrix.profile == 'scheduler-pair'
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          for route in no-sql user; do
+            LARAVEL_PAIR_PHASE=1 LARAVEL_PAIR_ROUTE="/db/$route" python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" "results/phase-$route"
           done
       - if: always()
         run: docker rm -f saker-fixture-mysql saker-fixture-postgres || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-main-${{ matrix.engine }}-${{ matrix.profile }}-cache4M
+          name: laravel-main-${{ matrix.engine }}-${{ matrix.profile }}
           path: results
 
