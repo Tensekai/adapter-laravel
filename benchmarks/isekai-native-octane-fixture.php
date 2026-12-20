@@ -9,7 +9,8 @@ use Laravel\Octane\OctaneServiceProvider;
 use Tensekai\Adapters\Laravel\Lifecycle;
 
 function isekai_octane_boot_trace(string $stage): void {
-    file_put_contents(__DIR__.'/octane-ci-boot.log', $stage.PHP_EOL, FILE_APPEND | LOCK_EX);
+    // Never mutate the immutable observed application tree for diagnostics.
+    error_log('LARAVEL_ISEKAI_OCTANE_TRACE '.$stage);
 }
 isekai_octane_boot_trace('fixture loaded');
 ini_set('display_errors', 'stderr');

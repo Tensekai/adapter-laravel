@@ -1,7 +1,7 @@
 name: Laravel K128 cache and isolated SQL attribution
 on:
   push:
-    branches: [benchmark/ise-k128-cache-comparison-20261220]
+    branches: [benchmark/ise-native-and-octane-gates-20261220]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -14,10 +14,13 @@ jobs:
         include:
           - engine: postgres
             mode: isekai
-            profile: compare
+            profile: native-compare
           - engine: mysql
             mode: isekai
-            profile: compare
+            profile: native-compare
+          - engine: mysql
+            mode: isekai
+            profile: octane-gate
           - engine: postgres
             mode: isekai
             profile: diagnostic
@@ -51,12 +54,20 @@ jobs:
           CORE_SHA="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].sha' <<<"$manifest")"
           CORE_RUN_ID="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].run_id' <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          if [ "$LARAVEL_SQL_PROFILE" = compare ]; then
+          if [ "$LARAVEL_SQL_PROFILE" != diagnostic ]; then
             test "$CORE_SHA" = "4848cb922020a8fb218293cdd184d866cce6445b"
             test "$CORE_RUN_ID" = "50516433891"
           else
-            test "$CORE_SHA" = "275ee7ed8cdc938bee75ae0adf941b3ed46a333f"
-            test "$CORE_RUN_ID" = "50513978503"
+            test "$CORE_SHA" = "83a19aedc9d7e1841918aebb03a55c89b720be79"
+            test "$CORE_RUN_ID" = "50562991635"
+          fi
+          # Never download an artifact from an incomplete or failed qualification.
+          if [ "$LARAVEL_SQL_PROFILE" = diagnostic ]; then
+            for attempt in $(seq 1 60); do
+              state="$(gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" --jq .status)"
+              [ "$state" != completed ] || break
+              sleep 30
+            done
           fi
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
             jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
@@ -207,21 +218,16 @@ jobs:
             runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" \
             "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/parity; then
             for f in results/parity/*/server.log; do [ ! -f "$f" ] || tail -n 80 "$f"; done
-            if [ -f "$RUNNER_TEMP/candidate-mysql-app/octane-ci-boot.log" ]; then
-              cp "$RUNNER_TEMP/candidate-mysql-app/octane-ci-boot.log" results/
-              tail -n 40 results/octane-ci-boot.log
-            else
-              echo "LARAVEL_ISEKAI_OCTANE_ENTRY_NOT_OBSERVED"
-            fi
+            grep -h 'LARAVEL_ISEKAI_OCTANE_TRACE' results/parity/*/server.log || true
             exit 1
           fi
       - name: Build references only after native HTTP acceptance
-        if: matrix.profile == 'compare'
+        if: matrix.profile == 'native-compare'
         run: |
           bash _adapter/benchmarks/prepare-cairo-binary.sh
           bash _adapter/benchmarks/build-mysql-franken.sh
       - name: Benchmark identical Laravel SQL routes
-        if: matrix.profile == 'compare'
+        if: matrix.profile == 'native-compare'
         run: |
           set -euo pipefail
           ulimit -c 0

@@ -51,7 +51,7 @@ all_cases = cases[:]
 if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PARITY") == "1":
     cases = [case for case in cases if case[1] in screen_paths]
 native = candidate.with_name("native-mysql-app")
-candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") == "diagnostic" else ("isekai-native", "isekai-octane")
+candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") in ("diagnostic", "native-compare") else ("isekai-octane",)
 workers = 4
 cpus = sorted(os.sched_getaffinity(0))
 assert len(cpus) >= workers, cpus
@@ -221,7 +221,7 @@ def start(arm, folder):
                 app_root = native if arm == "isekai-native" else candidate
                 settings.update(SAKER_FIXTURE_LOCAL_APP="0")
                 if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
-                    settings.update(SAKER_ISEKAI_PHASE_PROFILE="1", PHRUNNER_PROXY_PROFILE="1")
+                    settings.update(SAKER_ISEKAI_PHASE_PROFILE="1")
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
                                f'[application]\nroot={json.dumps(str(app_root))}\n'
