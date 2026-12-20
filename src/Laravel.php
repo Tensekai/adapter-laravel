@@ -107,7 +107,8 @@ final class Laravel
     }
 
     /** Retain only the framework registries from the neutral boot, never a live request. */
-    private static function captureNeutralState(Application $app): array
+    /** @internal Shared with the experimental native Octane lifecycle. */
+    public static function captureNeutralState(Application $app): array
     {
         // Capture only neutral container registries in this owning world.
         $baseline = (static function (Application $app): array {
@@ -179,7 +180,8 @@ final class Laravel
         return [$baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics, $modelBaseline, $bootConnections];
     }
 
-    private static function restoreNeutralState(Application $app, array $state): void
+    /** @internal Shared with the experimental native Octane lifecycle. */
+    public static function restoreNeutralState(Application $app, array $state): void
     {
         [$baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics, $modelBaseline] = $state;
         if ($app->resolved('auth')) $app->make('auth')->forgetGuards();

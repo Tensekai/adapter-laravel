@@ -9,6 +9,8 @@ use Laravel\Octane\Worker;
 use Laravel\Octane\RequestContext;
 use Laravel\Octane\OctaneServiceProvider;
 use Tensekai\Adapters\Laravel\Lifecycle;
+use Tensekai\Adapters\Laravel\Laravel;
+use Tensekai\Adapters\Laravel\OctaneNeutralState;
 
 function isekai_octane_boot_trace(string $stage): void {
     // Never mutate the immutable observed application tree for diagnostics.
@@ -26,7 +28,7 @@ require_once __DIR__.'/vendor/autoload.php';
 isekai_octane_boot_trace('Composer loaded');
 require_once __DIR__.'/isekai-octane-client.php';
 
-[$worker, $bootConnections] = phrunner_run_once(static function (): array {
+[$worker, $bootConnections, $neutral, $wiring] = phrunner_run_once(static function (): array {
     try {
     $version = ltrim(\Composer\InstalledVersions::getPrettyVersion('laravel/octane') ?? '', 'v');
     if ($version !== '2.28.0' || !\Composer\InstalledVersions::isInstalled('tensekai/adapter-laravel')) {
@@ -55,7 +57,9 @@ require_once __DIR__.'/isekai-octane-client.php';
     });
     isekai_octane_boot_trace('worker ready '.$version);
     error_log('LARAVEL_ISEKAI_OCTANE_BOOT '.$version);
-    return [$worker, $bootConnections];
+    $neutral = Laravel::captureNeutralState($app);
+    $wiring = OctaneNeutralState::capture($app);
+    return [$worker, $bootConnections, $neutral, $wiring];
     } catch (\Throwable $e) {
         error_log('LARAVEL_ISEKAI_OCTANE_BOOT_ERROR '.get_class($e).' '.$e->getMessage().' at '.basename($e->getFile()).':'.$e->getLine());
         isekai_octane_boot_trace('worker boot exception: '.get_class($e).' '.basename($e->getFile()).':'.$e->getLine());
@@ -63,7 +67,7 @@ require_once __DIR__.'/isekai-octane-client.php';
     }
 });
 
-phrunner_on_request(static function () use ($worker, $bootConnections): void {
+phrunner_on_request(static function () use ($worker, $bootConnections, $neutral, $wiring): void {
     $request = Request::capture();
     $context = new RequestContext([]);
     try {
@@ -81,7 +85,16 @@ phrunner_on_request(static function () use ($worker, $bootConnections): void {
         try {
             $worker->operationReleased();
         } finally {
-            Lifecycle::releaseDatabase($worker->application(), $bootConnections);
+            $app = $worker->application();
+            try {
+                Lifecycle::releaseDatabase($app, $bootConnections);
+            } finally {
+                try { Laravel::restoreNeutralState($app, $neutral); }
+                finally {
+                    OctaneNeutralState::restore($wiring);
+                    \Illuminate\Support\Facades\Facade::clearResolvedInstances();
+                }
+            }
         }
     }
     http_response_code($status);
