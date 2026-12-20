@@ -203,7 +203,8 @@ def diagnostic_fpm(arm, folder, port, ini):
             sp.run(["docker","rm","-f",name],capture_output=True,timeout=30)
 
 @contextlib.contextmanager
-def start(arm, folder):
+def start(arm, folder, cache_mib=4):
+    assert cache_mib in (4,8)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -212,7 +213,7 @@ def start(arm, folder):
         "opcache.enable=1\nopcache.enable_cli=1\nopcache.validate_timestamps=0\n"
         "opcache.file_update_protection=0\nopcache.force_restart_timeout=0\nopcache.memory_consumption=128\nopcache.jit=tracing\n"
         "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
-        "realpath_cache_size=4M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
+        f"realpath_cache_size={cache_mib}M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
     if os.environ.get("LARAVEL_CLASSIC_JIT") == "disable":
         ini.write_text(ini.read_text().replace("opcache.jit=tracing","opcache.jit=disable").replace("opcache.jit_buffer_size=128M","opcache.jit_buffer_size=0"))
@@ -417,6 +418,10 @@ if fpm_diagnostic:
     arms = ("tensekai-classic","tensekai-fpm","nginx-fpm","franken-classic")
 elif mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
+paired=os.environ.get("LARAVEL_CLASSIC_CACHE_PAIR")=="1"
+if paired:
+    # Full factorial on one binary/runner; rotate to counter time/order effects.
+    arms=tuple(f"tensekai-classic@{m}M-{jit}" for m in (4,8) for jit in ("disable","tracing"))
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -424,11 +429,21 @@ all_samples=[]
 for block,order in enumerate(orders):
     if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" and block>0:
         break
-    for arm in (arms[i] for i in order):
-        folder=out/f"{block}-{arm}"
+    for arm_label in (arms[i] for i in order):
+        arm,_,variant=arm_label.partition("@")
+        cache_mib=4
+        if paired:
+            cache, jit=variant.split("-")
+            cache_mib=int(cache[:-1])
+            os.environ["LARAVEL_CLASSIC_JIT"]=jit
+        folder=out/f"{block}-{arm_label}"
         folder.mkdir()
-        with start(arm,folder) as (port,pid):
+        with start(arm,folder,cache_mib) as (port,pid):
             verify(port)
+            if paired:
+                cache=json.loads(call(port,"GET","/__cache_probe"))
+                assert cache["limit"]==f"{cache_mib}M" and 0<cache["used_bytes"]<=cache_mib*1024*1024,cache
+                print("LARAVEL_CACHE_EVIDENCE",arm_label,compact(cache),flush=True)
             if arm=="isekai-pool":
                 for _ in range(8):
                     assert json.loads(call(port,"POST","/__db_pool_isolation"))["clean"] is True
@@ -437,7 +452,7 @@ for block,order in enumerate(orders):
                     key=case[1].rsplit("/",1)[1]
                     load(port,pid,c,case,2,folder/f"{c}-{key}-warm.txt",False)
                     row=load(port,pid,c,case,6,folder/f"{c}-{key}.txt",True)
-                    row.update(block=block,arm=arm)
+                    row.update(block=block,arm=arm_label,cache_mib=cache_mib,jit=os.environ.get("LARAVEL_CLASSIC_JIT"))
                     all_samples.append(row)
                     (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
                     print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)

@@ -19,3 +19,9 @@
         'sapi' => PHP_SAPI, 'zts' => PHP_ZTS, 'php' => PHP_VERSION,
     ]);
 });
+
+
+// Unmeasured probe for effective cache capacity and usage.
+\Illuminate\Support\Facades\Route::get('/__cache_probe', static fn()=>response()->json([
+    'limit'=>ini_get('realpath_cache_size'), 'used_bytes'=>realpath_cache_size(), 'entries'=>count(realpath_cache_get())
+]));
