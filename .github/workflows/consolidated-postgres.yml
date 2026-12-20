@@ -1,7 +1,7 @@
-name: Laravel K128 paired cache, readiness and PostgreSQL references
+name: Laravel historical direct probe versus packaged Isekai
 on:
   push:
-    branches: [benchmark/ise-paired-cache-ready-20261220]
+    branches: [benchmark/ise-historical-probe-pair-20261220]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -12,25 +12,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - engine: postgres
-            mode: isekai
-            profile: native-compare
           - engine: mysql
             mode: isekai
-            profile: cache-pair
-          - engine: postgres
-            mode: isekai
-            profile: cache-pair
-          - engine: mysql
-            mode: isekai
-            profile: scheduler-pair
-          - engine: postgres
-            mode: isekai
-            profile: scheduler-pair
+            profile: probe-pair
     name: ${{ matrix.engine }} (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CFLAGS: '-O2 -fno-lto -DTENSEI_ARENA_MIB=256'
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_SQL_PROFILE: ${{ matrix.profile }}
       LARAVEL_SQL_REFERENCE_ONLY: '0'
@@ -218,43 +208,84 @@ jobs:
             grep -h 'LARAVEL_ISEKAI_OCTANE_TRACE' results/parity/*/server.log || true
             exit 1
           fi
-      - name: Build references only after native HTTP acceptance
-        if: matrix.profile == 'native-compare'
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-epoch-sdk
+          repository: Tensekai/Tensekai
+          path: ${{ runner.temp }}/probe-sdk
+          github-token: ${{ github.token }}
+          run-id: 50562991635
+      - name: Verify patched PHP SDK and install runtime libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          bash _adapter/benchmarks/prepare-cairo-binary.sh
-          bash _adapter/benchmarks/build-mysql-franken.sh
-      - name: Benchmark identical Laravel SQL routes
-        if: matrix.profile == 'native-compare'
+          set -euo pipefail
+          mkdir -p results "$RUNNER_TEMP/probe-sdk-extract"
+          gh api 'repos/Tensekai/Tensekai/actions/runs/50562991635' |
+            jq -e '.head_sha=="83a19aedc9d7e1841918aebb03a55c89b720be79" and .conclusion=="success"' >/dev/null
+          gh api 'repos/Tensekai/Tensekai/compare/373bc0785cd42f2e2fafb8bd0416e7ad853347bd...83a19aedc9d7e1841918aebb03a55c89b720be79' |
+            jq -e 'all(.files[]; .filename!="experiments/isekai-tsrm/patch.py" and .filename!="experiments/isekai-memory/patch.py" and .filename!="scripts/patch-mysqlnd-handle.py")' >/dev/null
+          sdk=$RUNNER_TEMP/probe-sdk
+          expected=$(awk 'NR==1{print $1}' "$sdk/core-epoch-sdk.sha256")
+          printf '%s  %s\n' "$expected" "$sdk/core-epoch-sdk.tar.gz" | sha256sum -c -
+          tar -C "$RUNNER_TEMP/probe-sdk-extract" -xzf "$sdk/core-epoch-sdk.tar.gz"
+          sdk_path="$RUNNER_TEMP/probe-sdk-extract/php"
+          pc="$sdk_path/bin/php-config"
+          old=$("$pc" --prefix)
+          # Relocate only php-config metadata; do not change the SDK binaries.
+          python3 - "$pc" "$old" "$sdk_path" <<'PY'
+          import sys
+          from pathlib import Path
+          path,old,new=sys.argv[1:]
+          p=Path(path); s=p.read_text()
+          assert old.startswith('/home/runner/work/') and old in s
+          p.write_text(s.replace(old,new))
+          PY
+          test "$("$pc" --prefix)" = "$sdk_path"
+          test -f "$sdk_path/include/php/main/php.h"
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y libxml2-dev libssl-dev libcurl4-openssl-dev libonig-dev libicu-dev libpq-dev libzip-dev libjpeg-dev libpng-dev libfreetype6-dev libsodium-dev libsqlite3-dev zlib1g-dev wrk
+          php="$sdk_path/bin/php"
+          "$php" -n -r 'exit(PHP_VERSION_ID===80513 && PHP_ZTS && in_array("mysql",PDO::getAvailableDrivers(),true)?0:1);'
+          "$pc" --configure-options > results/php-config.txt
+          printf 'PHP_CONFIG=%s\nPROBE_PHP=%s\n' "$pc" "$php" >> "$GITHUB_ENV"
+          printf 'sdk_run=50562991635\nsdk_archive_sha256=%s\n' "$expected" > results/build-provenance.txt
+      - name: Prepare and link standalone MySQL transport
+        run: |
+          set -euo pipefail
+          p=experiments/isekai-memory
+          python3 "$p/arena-capacity-patch.py" "$p/probe.c"
+          python3 "$p/native-mysql-gateway-patch.py" "$PWD" "$PWD/$p"
+          cp native/isekai_wait.{h,c} "$p/http/"
+          python3 _adapter/benchmarks/prepare-probe-laravel-mysql.py "$p/http"
+          git diff --check
+          git diff > results/probe-source.patch
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/probe-build"
+          export RUSTFLAGS="-Cprofile-generate=$RUNNER_TEMP/probe-profraw"
+          cargo generate-lockfile --manifest-path "$p/http/Cargo.toml"
+          cp "$p/http/Cargo.lock" results/probe-Cargo.lock
+          rustup component add llvm-tools-preview
+          cargo build --locked --release --manifest-path "$p/http/Cargo.toml"
+          echo "PROBE_BIN=$CARGO_TARGET_DIR/release/tensei-http-probe" >> "$GITHUB_ENV"
+      - name: Train and rebuild historical direct probe with PGO
         run: |
           set -euo pipefail
           ulimit -c 0
-          python3 -m py_compile _adapter/benchmarks/main-sql.py
-          candidate="$RUNNER_TEMP/candidate-mysql-app"
-          if ! LARAVEL_SQL_SCREEN=1 python3 -u _adapter/benchmarks/main-sql.py \
-            runtime/tensekai "$candidate" \
-            "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/screen; then
-            exit 1
-          fi
-          if ! python3 -u _adapter/benchmarks/main-sql.py \
-            runtime/tensekai "$candidate" \
-            "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare; then
-            for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
-            exit 1
-          fi
-      - name: Paired native cache or scheduling comparison on the same binary
-        if: matrix.profile == 'cache-pair' || matrix.profile == 'scheduler-pair'
+          mkdir -p "$RUNNER_TEMP/probe-profraw"
+          export LLVM_PROFILE_FILE="$RUNNER_TEMP/probe-profraw/%m-%p.profraw"
+          TENSEI_PROBE_TRAIN=1 python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/train
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          profdata="$(rustc --print sysroot)/lib/rustlib/$host/bin/llvm-profdata"
+          mapfile -t profiles < <(find "$RUNNER_TEMP/probe-profraw" -name '*.profraw' -type f -size +0c)
+          test "${#profiles[@]}" -ge 1
+          "$profdata" merge -o "$RUNNER_TEMP/sql.profdata" "${profiles[@]}"
+          CARGO_TARGET_DIR="$RUNNER_TEMP/probe-build" RUSTFLAGS="-Cprofile-use=$RUNNER_TEMP/sql.profdata" cargo build --locked --release --manifest-path experiments/isekai-memory/http/Cargo.toml
+          sha256sum "$PROBE_BIN" runtime/tensekai "$RUNNER_TEMP/sql.profdata" >> results/build-provenance.txt
+      - name: Compare verified probe and real runtime on identical no SQL routes
         run: |
           set -euo pipefail
           ulimit -c 0
-          python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/paired
-      - name: Separate phase-only paired diagnostics
-        if: matrix.profile == 'scheduler-pair'
-        run: |
-          set -euo pipefail
-          ulimit -c 0
-          for route in no-sql user; do
-            LARAVEL_PAIR_PHASE=1 LARAVEL_PAIR_ROUTE="/db/$route" python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" "results/phase-$route"
-          done
+          python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare
       - if: always()
         run: docker rm -f saker-fixture-mysql saker-fixture-postgres || true
       - uses: actions/upload-artifact@v4

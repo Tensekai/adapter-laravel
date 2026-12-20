@@ -54,8 +54,11 @@ screen_paths = {"/probe?bench=1","/db/no-sql","/db/get-pdo","/db/connect","/db/u
 all_cases = cases[:]
 if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PARITY") == "1":
     cases = [case for case in cases if case[1] in screen_paths]
+probe_pair = os.environ.get("LARAVEL_SQL_PROFILE") == "probe-pair" and os.environ.get("LARAVEL_SQL_PARITY") != "1"
+if probe_pair:
+    cases=[case for case in cases if case[1] in ("/probe?bench=1","/db/no-sql")]
 native = candidate.with_name("native-mysql-app")
-candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") in ("diagnostic", "native-compare", "cache-pair", "scheduler-pair") else ("isekai-octane",)
+candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") in ("diagnostic", "native-compare", "cache-pair", "scheduler-pair", "probe-pair") else ("isekai-octane",)
 workers = 4
 cpus = sorted(os.sched_getaffinity(0))
 assert len(cpus) >= workers, cpus
@@ -125,14 +128,15 @@ def call(port, method, path, expect=None, headers=None):
     finally:
         c.close()
 
-def verify(port):
+def verify(port, probe=False):
     for who in ("tenant-A","tenant-B",None):
         headers = {"X-Fixture-Identity":who} if who else {}
         identity = json.loads(call(port,"GET","/probe?bench=1",headers=headers))
         assert all(identity[key]==who for key in ("identity","scope","cookie","header")), identity
     for method, path, expect in cases:
         call(port, method, path, expect)
-    assert json.loads(call(port, "POST", "/__db_rollback"))["rollback"] is True
+    if not probe:
+        assert json.loads(call(port, "POST", "/__db_rollback"))["rollback"] is True
     jit = json.loads(call(port, "GET", "/__jit"))
     assert jit["opcache"] and jit["jit"]["on"] and jit["jit"]["kind"] == 5, jit
     return jit
@@ -204,7 +208,15 @@ def start(arm, folder, cache_mib=4, ready_batch=False):
             cmd(*args,image)
             pid=None
         else:
-            if arm == "cairo-world":
+            if arm == "tensei-probe":
+                settings = dict(manifests["isekai-native"], TENSEI_BOOTSTRAP=str(pathlib.Path(__file__).with_name("packaged-laravel-mysql-fixture.php").resolve()),
+                    TENSEI_APP=str(native), TENSEI_RESET_MODE="tracked-verified", TENSEI_TRACKED_EPOCH="128",
+                    TENSEI_SCAN_VEC="128", TENSEI_NATIVE_PREFIX="all", TENSEI_MAP_COPY="block256",
+                    TENSEI_NEUTRAL_BOOT="1", TENSEI_LARAVEL_NEUTRAL_SERVICES="1", SAKER_FIXTURE_LOCAL_APP="0",
+                    SAKER_COMPARE_OCTANE="0", SAKER_ISEKAI_OCTANE="0")
+                args=[os.environ["PROBE_BIN"],str(port),str(ini),str(workers)]
+                cwd=native
+            elif arm == "cairo-world":
                 settings.update(SAKER_COMPARE_CAIRO="1", CAIRO_HOST="127.0.0.1", CAIRO_PORT=str(port),
                                 CAIRO_THREADS=str(workers), CAIRO_IN_FLIGHT="8", CAIRO_POOL="off",
                                 CAIRO_WARM="/probe?bench=1", CAIRO_PHP_INI=str(ini))
@@ -383,6 +395,8 @@ if pair_profile in ("cache-pair","scheduler-pair"):
     if os.environ.get("LARAVEL_PAIR_PHASE")=="1":
         cases=[case for case in cases if case[1]==os.environ["LARAVEL_PAIR_ROUTE"]]
         assert len(cases)==1
+if probe_pair:
+    arms=("tensei-probe",) if os.environ.get("TENSEI_PROBE_TRAIN")=="1" else ("tensei-probe","isekai-native")
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -397,7 +411,7 @@ for block,order in enumerate(orders):
         folder=out/f"{block}-{arm_label}"
         folder.mkdir()
         with start(arm,folder,cache_mib,ready_batch) as (port,pid):
-            verify(port)
+            verify(port,probe=arm=="tensei-probe")
             if pair_profile in ("cache-pair","scheduler-pair"):
                 cache=json.loads(call(port,"GET","/__cache_probe"))
                 assert cache["limit"]==f"{cache_mib}M" and 0<cache["used_bytes"]<=cache_mib*1024*1024,cache
@@ -414,9 +428,20 @@ for block,order in enumerate(orders):
                     all_samples.append(row)
                     (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
                     print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)
-            verify(port)
+            verify(port,probe=arm=="tensei-probe")
+            if arm=="tensei-probe":
+                assert call(port,"GET","/__tensei_drain")==b"drained"
             empty()
         log=(folder/"server.log").read_text()
+        if arm=="tensei-probe":
+            assert f"TENSEI_HTTP_DRAINED owners={workers}" in log,log[-4000:]
+            counts=[(int(a),int(b)) for a,b in re.findall(r"TENSEI_TRACKED_PROFILE mode=tracked-verified scans=(\d+) checks=(\d+)",log)]
+            assert len(counts)==workers and all(a==b and a>0 for a,b in counts),counts
+            epochs=[int(n) for n in re.findall(r"TENSEI_EPOCH_PROFILE K=128[^\n]*\brearms=(\d+)",log)]
+            assert len(epochs)==workers and sum(epochs)>0,epochs
+            for line in log.splitlines():
+                if "TENSEI_TRACKED_PROFILE" in line or "TENSEI_EPOCH_PROFILE" in line:
+                    print("PROBE_RESET_EVIDENCE",line,flush=True)
         if arm in candidate_arms:
             if engine == "postgres":
                 m=re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=(\d+) drained=true",log)
