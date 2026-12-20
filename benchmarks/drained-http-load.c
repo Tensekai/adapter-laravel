@@ -14,7 +14,7 @@ static pthread_barrier_t ready;
 static uint64_t start,cutoff;
 static const char *url,*method,*expected;
 static size_t expected_len;
-typedef struct {uint64_t *latency;size_t n,cap,received;int bad;} worker;
+typedef struct {uint64_t *latency;size_t n,cap,received,mismatch_offset,observed_len; unsigned char observed[160]; int bad,mismatch;} worker;
 
 static uint64_t now(void) {
     struct timespec t;
@@ -26,7 +26,11 @@ static size_t check_body(char *buf,size_t size,size_t count,void *context){
     if(size && count>SIZE_MAX/size)return 0;
     size_t n=size*count;
     if(w->received>expected_len || n>expected_len-w->received ||
-       memcmp(buf,expected+w->received,n))return 0;
+       memcmp(buf,expected+w->received,n)) {
+        w->mismatch=1; w->mismatch_offset=w->received;
+        w->observed_len=n<sizeof(w->observed)?n:sizeof(w->observed);
+        memcpy(w->observed,buf,w->observed_len); return 0;
+    }
     w->received+=n;
     return n;
 }
@@ -55,12 +59,16 @@ static void *run(void *context){
     for(;;){
         uint64_t t=now();
         if(t>=cutoff)break;
-        w->received=0;
+        w->received=0;w->mismatch=0;w->observed_len=0;
         CURLcode rc=curl_easy_perform(h);
         long status=0;
-        if(rc!=CURLE_OK||curl_easy_getinfo(h,CURLINFO_RESPONSE_CODE,&status)!=CURLE_OK||
+        CURLcode info=curl_easy_getinfo(h,CURLINFO_RESPONSE_CODE,&status);
+        if(rc!=CURLE_OK||info!=CURLE_OK||
             status!=200||w->received!=expected_len){
-            fprintf(stderr,"Invalid HTTP response code=%ld curl=%d bytes=%zu\n",status,(int)rc,w->received);
+            flockfile(stderr);
+            fprintf(stderr,"Invalid HTTP response code=%ld curl=%d (%s) bytes=%zu expected=%zu mismatch=%d offset=%zu observed_hex=",status,(int)rc,curl_easy_strerror(rc),w->received,expected_len,w->mismatch,w->mismatch_offset);
+            for(size_t i=0;i<w->observed_len;i++)fprintf(stderr,"%02x",w->observed[i]);
+            fputc('\n',stderr);funlockfile(stderr);
             w->bad=1;break;
         }
         if(w->n==w->cap){

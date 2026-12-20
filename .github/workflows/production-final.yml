@@ -1,7 +1,7 @@
-name: Laravel final production Isekai comparison
+name: Laravel final native HTTP comparison and separate Cairo diagnostic
 on:
   push:
-    branches: [integration/laravel-production-final-20261221]
+    branches: [integration/laravel-final-http-diagnostics-20261221]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,15 +15,26 @@ jobs:
           - engine: mysql
             mode: isekai
             profile: four-arm
+            reference: primary
           - engine: postgres
             mode: isekai
             profile: four-arm
-    name: ${{ matrix.engine }} (${{ matrix.profile }})
+            reference: primary
+          - engine: mysql
+            mode: isekai
+            profile: four-arm
+            reference: cairo
+          - engine: postgres
+            mode: isekai
+            profile: four-arm
+            reference: cairo
+    name: ${{ matrix.engine }} (${{ matrix.reference }})
     runs-on: ubuntu-24.04
     timeout-minutes: 210
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_SQL_PROFILE: ${{ matrix.profile }}
+      LARAVEL_REFERENCE_SET: ${{ matrix.reference }}
       LARAVEL_SQL_REFERENCE_ONLY: '0'
       LARAVEL_SQL_DRAIN_LOAD: '1'
       PHP_INI_SCAN_DIR: ''
@@ -216,8 +227,11 @@ jobs:
       - name: Build references only after native HTTP acceptance
         if: matrix.profile == 'four-arm'
         run: |
-          bash _adapter/benchmarks/prepare-cairo-binary.sh
-          bash _adapter/benchmarks/build-mysql-franken.sh
+          if [ "$LARAVEL_REFERENCE_SET" = cairo ]; then
+            bash _adapter/benchmarks/prepare-cairo-binary.sh
+          else
+            bash _adapter/benchmarks/build-mysql-franken.sh
+          fi
       - name: Benchmark identical Laravel SQL routes
         if: matrix.profile == 'four-arm'
         run: |
@@ -263,6 +277,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-main-${{ matrix.engine }}-${{ matrix.profile }}-cache4M
+          name: laravel-main-${{ matrix.engine }}-${{ matrix.reference }}-cache4M
           path: results
 

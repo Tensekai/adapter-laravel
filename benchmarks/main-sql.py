@@ -222,7 +222,7 @@ def start(arm, folder, adaptive=None):
                 args = [str(binary), "--config", str(cfg)]
             else:
                 assert arm in candidate_arms, arm
-                settings = dict(manifests[arm], **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
+                settings = dict(manifests[arm], **pool, SAKER_FIXTURE_PACKAGED="1")
                 app_root = native if arm == "isekai-native" else candidate
                 settings.update(SAKER_FIXTURE_LOCAL_APP="0")
                 if adaptive is not None:
@@ -306,8 +306,12 @@ def load(port, pid, c, case, seconds, log, measured):
     db_before=db_snapshot() if measured else None
     before=measure_service(pid) if measured else None
     if os.environ.get("LARAVEL_NATIVE_LOAD_ACTIVE") == "1":
-        raw=cmd("taskset","-c",client,os.environ["TENSEKAI_NATIVE_LOAD"],str(port),str(c),str(seconds),
-                method,path,want,timeout=seconds+35)
+        result=sp.run(["taskset","-c",client,os.environ["TENSEKAI_NATIVE_LOAD"],str(port),str(c),str(seconds),method,path,want], text=True, capture_output=True, timeout=seconds+35)
+        log.write_text(result.stdout+result.stderr)
+        if result.returncode:
+            print(f"LARAVEL_LOAD_FAILURE {log} route={path} c={c} {result.stderr}",flush=True)
+            result.check_returncode()
+        raw=result.stdout
     elif os.environ.get("LARAVEL_SQL_DRAIN_LOAD") == "1":
         client_script = pathlib.Path(__file__).with_name("drained-http-load.py")
         raw=cmd("taskset","-c",client,sys.executable,str(client_script),str(port),str(c),str(seconds),
@@ -383,6 +387,11 @@ arms = (("tensekai-classic","franken-classic","nginx-fpm") if mode == "classic"
         else (*candidate_arms,"franken-octane","cairo-world"))
 if mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
+if mode == "isekai" and profile == "four-arm":
+    reference_set=os.environ.get("LARAVEL_REFERENCE_SET","all")
+    assert reference_set in ("all","primary","cairo"), reference_set
+    if reference_set=="primary": arms=(*candidate_arms,"franken-octane")
+    if reference_set=="cairo": arms=("isekai-native","cairo-world")
 if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
     arms = candidate_arms
     route = os.environ["LARAVEL_SQL_DIAGNOSTIC_ROUTE"]

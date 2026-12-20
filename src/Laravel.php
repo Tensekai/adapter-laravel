@@ -20,20 +20,8 @@ final class Laravel
      */
     public static function serve(callable $factory): bool
     {
-        if (getenv('TENSEKAI_RUNTIME_MODE', true) !== 'isekai') {
-            return false;
-        }
-        $hooks = ['tensekai_once', 'tensekai_request'];
-        if (PHP_SAPI === 'phrunner' && !function_exists($hooks[0])) {
-            // The consolidated embedded SAPI still exports the legacy names.
-            // Both must be internal and the administrator must select Isekai.
-            $hooks = ['phrunner_run_once', 'phrunner_on_request'];
-        }
-        foreach ($hooks as $hook) {
-            if (!function_exists($hook) || !(new \ReflectionFunction($hook))->isInternal()) {
-                return false;
-            }
-        }
+        $hooks = NativeRegistration::hooks();
+        if ($hooks === null) return false;
         [$once, $register] = $hooks;
 
         [$app, $kernel, $state] = $once(static function () use ($factory): array {

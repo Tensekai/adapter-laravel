@@ -16,16 +16,8 @@ final class Octane
 {
     public static function serve(string $root): bool
     {
-        if (getenv('TENSEKAI_RUNTIME_MODE', true) !== 'isekai') return false;
-        $hooks = ['tensekai_once', 'tensekai_request'];
-        if (PHP_SAPI === 'phrunner' && !function_exists($hooks[0])) {
-            $hooks = ['phrunner_run_once', 'phrunner_on_request'];
-        }
-        foreach ($hooks as $hook) {
-            if (!function_exists($hook) || !(new \ReflectionFunction($hook))->isInternal()) {
-                return false;
-            }
-        }
+        $hooks = NativeRegistration::hooks();
+        if ($hooks === null) return false;
         [$once, $register] = $hooks;
         if (!class_exists(Worker::class) || !is_file($root.'/bootstrap/app.php')) {
             throw new \RuntimeException('Octane and an application root are required');
