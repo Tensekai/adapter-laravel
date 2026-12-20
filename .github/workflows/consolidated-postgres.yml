@@ -1,7 +1,7 @@
-name: Laravel K128 cache and isolated SQL attribution
+name: Laravel K128 qualified phase evidence
 on:
   push:
-    branches: [benchmark/ise-native-and-octane-gates-20261220]
+    branches: [benchmark/ise-qualified-phase-evidence-20261220]
     paths: [benchmarks/consolidated-postgres-core.json]
 permissions:
   contents: read
@@ -12,15 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - engine: postgres
-            mode: isekai
-            profile: native-compare
-          - engine: mysql
-            mode: isekai
-            profile: native-compare
-          - engine: mysql
-            mode: isekai
-            profile: octane-gate
           - engine: postgres
             mode: isekai
             profile: diagnostic

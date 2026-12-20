@@ -2,5 +2,5 @@
   "native-compare": {"sha":"4848cb922020a8fb218293cdd184d866cce6445b","run_id":50516433891},
   "octane-gate": {"sha":"4848cb922020a8fb218293cdd184d866cce6445b","run_id":50516433891},
   "diagnostic": {"sha":"83a19aedc9d7e1841918aebb03a55c89b720be79","run_id":50562991635},
-  "experiment":"independent-native-reference-and-octane-gate-no-observed-trace-write"
+  "experiment":"qualified-diag-portable-artifacts"
 }
