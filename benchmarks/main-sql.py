@@ -229,7 +229,8 @@ def start(arm, folder):
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
                                f'[application]\nroot={json.dumps(str(app_root))}\n'
-                               f'[php]\nini={json.dumps(str(ini))}\npersistent=true\n')
+                               f'[php]\nini={json.dumps(str(ini))}\npersistent=true\n'
+                               + ('[php.isekai]\ncount=32\nprewarm=32\n' if arm == "isekai-octane" else ""))
                 args = [str(binary), "--config", str(cfg)]
                 cwd = app_root
             with log.open("wb") as fd:
@@ -247,6 +248,12 @@ def start(arm, folder):
                 if time.monotonic()>until:
                     raise RuntimeError(f"{arm} not ready")
                 time.sleep(.2)
+        if arm == "isekai-octane":
+            # The runtime signals owner readiness after configured prewarm.
+            # Do not mix cold Octane bootstrap with the sustained SQL gate.
+            boot = log.read_text(errors="replace").count("LARAVEL_ISEKAI_OCTANE_BOOT 2.28.0")
+            assert boot == workers * 32, ("incomplete Octane prewarm", boot, workers * 32)
+            print(f"LARAVEL_ISEKAI_OCTANE_PREWARM_READY slots={boot}", flush=True)
         yield port, pid
     finally:
         if docker:

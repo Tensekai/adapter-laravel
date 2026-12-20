@@ -1,8 +1,7 @@
-name: Laravel K128 cache and isolated SQL attribution
+name: Laravel K128 Octane MySQL prewarm gate
 on:
   push:
-    branches: [benchmark/ise-native-and-octane-gates-20261220]
-    paths: [benchmarks/consolidated-postgres-core.json]
+    branches: [benchmark/ise-octane-prewarm-gate-20261220]
 permissions:
   contents: read
   actions: read
@@ -12,21 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - engine: postgres
-            mode: isekai
-            profile: native-compare
-          - engine: mysql
-            mode: isekai
-            profile: native-compare
           - engine: mysql
             mode: isekai
             profile: octane-gate
-          - engine: postgres
-            mode: isekai
-            profile: diagnostic
-          - engine: mysql
-            mode: isekai
-            profile: diagnostic
     name: ${{ matrix.engine }} (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
