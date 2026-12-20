@@ -1,0 +1,2858 @@
+[
+  {
+    "c": 1,
+    "path": "/probe?bench=1",
+    "arms": {
+      "isekai-native": {
+        "rps": 807.0990048667587,
+        "p50_ms": 1.201,
+        "p95_ms": 1.334,
+        "p99_ms": 1.745,
+        "cpu_us_per_response": 1201.7344621102623,
+        "rps_min": 807.0990048667587,
+        "rps_max": 807.0990048667587,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 104,
+          "tup_fetched": 475,
+          "tup_inserted": 107,
+          "tup_returned": 555,
+          "tup_updated": 0,
+          "xact_commit": 201,
+          "xact_rollback": 1
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865092,
+        "pss_kib": 853598
+      },
+      "isekai-octane": {
+        "rps": 452.02194430749756,
+        "p50_ms": 2.13,
+        "p95_ms": 2.565,
+        "p99_ms": 3.433,
+        "cpu_us_per_response": 2152.598599336528,
+        "rps_min": 452.02194430749756,
+        "rps_max": 452.02194430749756,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 104,
+          "tup_fetched": 475,
+          "tup_inserted": 107,
+          "tup_returned": 555,
+          "tup_updated": 0,
+          "xact_commit": 201,
+          "xact_rollback": 1
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 864952,
+        "pss_kib": 853418
+      },
+      "franken-octane": {
+        "rps": 2019.5226073873398,
+        "p50_ms": 0.488,
+        "p95_ms": 0.564,
+        "p99_ms": 0.622,
+        "cpu_us_per_response": 563.8349562634098,
+        "rps_min": 2019.5226073873398,
+        "rps_max": 2019.5226073873398,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 113,
+          "tup_inserted": 1,
+          "tup_returned": 156,
+          "tup_updated": 0,
+          "xact_commit": 8,
+          "xact_rollback": 1
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 86680
+      },
+      "cairo-world": {
+        "rps": 3062.948686818455,
+        "p50_ms": 0.323,
+        "p95_ms": 0.365,
+        "p99_ms": 0.393,
+        "cpu_us_per_response": 363.45829479297026,
+        "rps_min": 3062.948686818455,
+        "rps_max": 3062.948686818455,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 129184,
+        "pss_kib": 129176
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 78.55305810500926,
+      "franken-octane": -60.035158709567305,
+      "cairo-world": -73.64960737539785
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/no-sql",
+    "arms": {
+      "isekai-native": {
+        "rps": 995.0873913711541,
+        "p50_ms": 0.968,
+        "p95_ms": 1.054,
+        "p99_ms": 1.377,
+        "cpu_us_per_response": 964.6625355886786,
+        "rps_min": 995.0873913711541,
+        "rps_max": 995.0873913711541,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865100,
+        "pss_kib": 853606
+      },
+      "isekai-octane": {
+        "rps": 456.29386391410475,
+        "p50_ms": 2.125,
+        "p95_ms": 2.529,
+        "p99_ms": 3.088,
+        "cpu_us_per_response": 2132.9437545653764,
+        "rps_min": 456.29386391410475,
+        "rps_max": 456.29386391410475,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 864952,
+        "pss_kib": 853418
+      },
+      "franken-octane": {
+        "rps": 2120.507628594522,
+        "p50_ms": 0.465,
+        "p95_ms": 0.528,
+        "p99_ms": 0.611,
+        "cpu_us_per_response": 555.3509902546368,
+        "rps_min": 2120.507628594522,
+        "rps_max": 2120.507628594522,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 86988
+      },
+      "cairo-world": {
+        "rps": 3450.063739765097,
+        "p50_ms": 0.286,
+        "p95_ms": 0.322,
+        "p99_ms": 0.348,
+        "cpu_us_per_response": 325.58813583884836,
+        "rps_min": 3450.063739765097,
+        "rps_max": 3450.063739765097,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 130124,
+        "pss_kib": 130116
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 118.08037978754737,
+      "franken-octane": -53.073152015458646,
+      "cairo-world": -71.15742008178358
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/get-pdo",
+    "arms": {
+      "isekai-native": {
+        "rps": 631.5531976088296,
+        "p50_ms": 1.536,
+        "p95_ms": 1.684,
+        "p99_ms": 1.983,
+        "cpu_us_per_response": 1496.0422163588391,
+        "rps_min": 631.5531976088296,
+        "rps_max": 631.5531976088296,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 14964,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865304,
+        "pss_kib": 853810
+      },
+      "isekai-octane": {
+        "rps": 370.7667189128353,
+        "p50_ms": 2.611,
+        "p95_ms": 3.122,
+        "p99_ms": 3.72,
+        "cpu_us_per_response": 2597.752808988764,
+        "rps_min": 370.7667189128353,
+        "rps_max": 370.7667189128353,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 8996,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865048,
+        "pss_kib": 854109
+      },
+      "franken-octane": {
+        "rps": 2113.8351208605727,
+        "p50_ms": 0.465,
+        "p95_ms": 0.537,
+        "p99_ms": 0.604,
+        "cpu_us_per_response": 557.2357300536108,
+        "rps_min": 2113.8351208605727,
+        "rps_max": 2113.8351208605727,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 1,
+          "tup_deleted": 0,
+          "tup_fetched": 28,
+          "tup_inserted": 0,
+          "tup_returned": 916,
+          "tup_updated": 0,
+          "xact_commit": 3,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 87128
+      },
+      "cairo-world": {
+        "rps": 160.03786286004149,
+        "p50_ms": 6.179,
+        "p95_ms": 6.627,
+        "p99_ms": 7.863,
+        "cpu_us_per_response": 4432.882414151925,
+        "rps_min": 160.03786286004149,
+        "rps_max": 160.03786286004149,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 961,
+          "tup_deleted": 0,
+          "tup_fetched": 13454,
+          "tup_inserted": 0,
+          "tup_returned": 14415,
+          "tup_updated": 0,
+          "xact_commit": 1922,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 131972,
+        "pss_kib": 131964
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 70.33707865168539,
+      "franken-octane": -70.12287328485132,
+      "cairo-world": 294.6273627517409
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/connect",
+    "arms": {
+      "isekai-native": {
+        "rps": 538.2055992044554,
+        "p50_ms": 1.801,
+        "p95_ms": 2.002,
+        "p99_ms": 2.655,
+        "cpu_us_per_response": 1749.2260061919505,
+        "rps_min": 538.2055992044554,
+        "rps_max": 538.2055992044554,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 22619,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865392,
+        "pss_kib": 853898
+      },
+      "isekai-octane": {
+        "rps": 342.85223068857323,
+        "p50_ms": 2.846,
+        "p95_ms": 3.188,
+        "p99_ms": 4.386,
+        "cpu_us_per_response": 2779.3974732750244,
+        "rps_min": 342.85223068857323,
+        "rps_max": 342.85223068857323,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 14469,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865056,
+        "pss_kib": 854117
+      },
+      "franken-octane": {
+        "rps": 1613.3330200324267,
+        "p50_ms": 0.611,
+        "p95_ms": 0.68,
+        "p99_ms": 0.733,
+        "cpu_us_per_response": 610.0742691870674,
+        "rps_min": 1613.3330200324267,
+        "rps_max": 1613.3330200324267,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 87096
+      },
+      "cairo-world": {
+        "rps": 150.38826152168937,
+        "p50_ms": 6.559,
+        "p95_ms": 7.342,
+        "p99_ms": 8.52,
+        "cpu_us_per_response": 4573.643410852713,
+        "rps_min": 150.38826152168937,
+        "rps_max": 150.38826152168937,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 903,
+          "tup_deleted": 0,
+          "tup_fetched": 14462,
+          "tup_inserted": 0,
+          "tup_returned": 16252,
+          "tup_updated": 0,
+          "xact_commit": 2711,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 133756,
+        "pss_kib": 133748
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 56.97888216259841,
+      "franken-octane": -66.64014233133108,
+      "cairo-world": 257.8773993120694
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/user",
+    "arms": {
+      "isekai-native": {
+        "rps": 408.84538830232367,
+        "p50_ms": 2.374,
+        "p95_ms": 2.772,
+        "p99_ms": 3.587,
+        "cpu_us_per_response": 2273.838630806846,
+        "rps_min": 408.84538830232367,
+        "rps_max": 408.84538830232367,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 103572,
+          "tup_updated": 0,
+          "xact_commit": 17259,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865756,
+        "pss_kib": 854262
+      },
+      "isekai-octane": {
+        "rps": 268.23685747692747,
+        "p50_ms": 3.645,
+        "p95_ms": 4.332,
+        "p99_ms": 6.043,
+        "cpu_us_per_response": 3509.3167701863354,
+        "rps_min": 268.23685747692747,
+        "rps_max": 268.23685747692747,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 67662,
+          "tup_updated": 0,
+          "xact_commit": 11277,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865068,
+        "pss_kib": 854129
+      },
+      "franken-octane": {
+        "rps": 1312.0457397843165,
+        "p50_ms": 0.754,
+        "p95_ms": 0.834,
+        "p99_ms": 0.904,
+        "cpu_us_per_response": 710.5953257970278,
+        "rps_min": 1312.0457397843165,
+        "rps_max": 1312.0457397843165,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 330708,
+          "tup_updated": 0,
+          "xact_commit": 15748,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 87268
+      },
+      "cairo-world": {
+        "rps": 135.54603069934424,
+        "p50_ms": 7.316,
+        "p95_ms": 8.174,
+        "p99_ms": 8.668,
+        "cpu_us_per_response": 4914.004914004914,
+        "rps_min": 135.54603069934424,
+        "rps_max": 135.54603069934424,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 814,
+          "tup_deleted": 0,
+          "tup_fetched": 63492,
+          "tup_inserted": 0,
+          "tup_returned": 99308,
+          "tup_updated": 0,
+          "xact_commit": 2442,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 133956,
+        "pss_kib": 133948
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 52.419541500739044,
+      "franken-octane": -68.83909029196401,
+      "cairo-world": 201.62844768887916
+    }
+  },
+  {
+    "c": 64,
+    "path": "/probe?bench=1",
+    "arms": {
+      "isekai-native": {
+        "rps": 2547.39303057436,
+        "p50_ms": 24.478,
+        "p95_ms": 28.343,
+        "p99_ms": 41.062,
+        "cpu_us_per_response": 1457.7088492115208,
+        "rps_min": 2547.39303057436,
+        "rps_max": 2547.39303057436,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 14,
+          "tup_inserted": 0,
+          "tup_returned": 17281,
+          "tup_updated": 0,
+          "xact_commit": 2731,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 813328,
+        "pss_kib": 801834
+      },
+      "isekai-octane": {
+        "rps": 1471.4080357571177,
+        "p50_ms": 42.666,
+        "p95_ms": 48.177,
+        "p99_ms": 60.006,
+        "cpu_us_per_response": 2566.610455311973,
+        "rps_min": 1471.4080357571177,
+        "rps_max": 1471.4080357571177,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 10878,
+          "tup_updated": 0,
+          "xact_commit": 1812,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 869456,
+        "pss_kib": 858517
+      },
+      "franken-octane": {
+        "rps": 5886.904888642848,
+        "p50_ms": 10.779,
+        "p95_ms": 14.297,
+        "p99_ms": 16.501,
+        "cpu_us_per_response": 585.7936422718283,
+        "rps_min": 5886.904888642848,
+        "rps_max": 5886.904888642848,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 54726,
+          "tup_updated": 0,
+          "xact_commit": 2605,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 95164
+      },
+      "cairo-world": {
+        "rps": 12285.928640715758,
+        "p50_ms": 5.095,
+        "p95_ms": 7.383,
+        "p99_ms": 9.338,
+        "cpu_us_per_response": 273.6143108822334,
+        "rps_min": 12285.928640715758,
+        "rps_max": 12285.928640715758,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 140488,
+        "pss_kib": 140480
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 73.1262143925693,
+      "franken-octane": -56.72780385005287,
+      "cairo-world": -79.26576732561948
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/no-sql",
+    "arms": {
+      "isekai-native": {
+        "rps": 3215.2685225909236,
+        "p50_ms": 19.468,
+        "p95_ms": 21.661,
+        "p99_ms": 34.677,
+        "cpu_us_per_response": 1140.613699762372,
+        "rps_min": 3215.2685225909236,
+        "rps_max": 3215.2685225909236,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 813728,
+        "pss_kib": 802234
+      },
+      "isekai-octane": {
+        "rps": 1594.584666704172,
+        "p50_ms": 39.251,
+        "p95_ms": 45.038,
+        "p99_ms": 58.213,
+        "cpu_us_per_response": 2355.504825153056,
+        "rps_min": 1594.584666704172,
+        "rps_max": 1594.584666704172,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 700,
+          "tup_inserted": 0,
+          "tup_returned": 1667,
+          "tup_updated": 0,
+          "xact_commit": 2,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 869612,
+        "pss_kib": 858673
+      },
+      "franken-octane": {
+        "rps": 6448.137125312188,
+        "p50_ms": 9.833,
+        "p95_ms": 13.414,
+        "p99_ms": 15.771,
+        "cpu_us_per_response": 529.649743179413,
+        "rps_min": 6448.137125312188,
+        "rps_max": 6448.137125312188,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 95464
+      },
+      "cairo-world": {
+        "rps": 14227.539381892955,
+        "p50_ms": 4.371,
+        "p95_ms": 6.511,
+        "p99_ms": 8.325,
+        "cpu_us_per_response": 234.90993363531024,
+        "rps_min": 14227.539381892955,
+        "rps_max": 14227.539381892955,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 140196,
+        "pss_kib": 140188
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 101.63673900342486,
+      "franken-octane": -50.13647414585254,
+      "cairo-world": -77.40109209127954
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/get-pdo",
+    "arms": {
+      "isekai-native": {
+        "rps": 1722.919690551021,
+        "p50_ms": 31.539,
+        "p95_ms": 93.319,
+        "p99_ms": 107.087,
+        "cpu_us_per_response": 1942.2521655437922,
+        "rps_min": 1722.919690551021,
+        "rps_max": 1722.919690551021,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 713,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 821644,
+        "pss_kib": 810150
+      },
+      "isekai-octane": {
+        "rps": 1088.2538034603024,
+        "p50_ms": 43.466,
+        "p95_ms": 160.017,
+        "p99_ms": 298.62,
+        "cpu_us_per_response": 3263.7831251903744,
+        "rps_min": 1088.2538034603024,
+        "rps_max": 1088.2538034603024,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 944,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 840472,
+        "pss_kib": 829533
+      },
+      "franken-octane": {
+        "rps": 6452.39763528562,
+        "p50_ms": 9.817,
+        "p95_ms": 13.324,
+        "p99_ms": 15.836,
+        "cpu_us_per_response": 528.3568260353808,
+        "rps_min": 6452.39763528562,
+        "rps_max": 6452.39763528562,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 95408
+      },
+      "cairo-world": {
+        "rps": 255.0566224090525,
+        "p50_ms": 136.402,
+        "p95_ms": 290.052,
+        "p99_ms": 6172.973,
+        "cpu_us_per_response": 10593.809222994314,
+        "rps_min": 255.0566224090525,
+        "rps_max": 255.0566224090525,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 1583,
+          "tup_deleted": 0,
+          "tup_fetched": 22162,
+          "tup_inserted": 0,
+          "tup_returned": 23745,
+          "tup_updated": 0,
+          "xact_commit": 3166,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 145592,
+        "pss_kib": 145584
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 58.319657149157855,
+      "franken-octane": -73.29799265424914,
+      "cairo-world": 575.5047856737676
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/connect",
+    "arms": {
+      "isekai-native": {
+        "rps": 1551.7260817979661,
+        "p50_ms": 34.082,
+        "p95_ms": 106.759,
+        "p99_ms": 129.043,
+        "cpu_us_per_response": 2079.2819745699326,
+        "rps_min": 1551.7260817979661,
+        "rps_max": 1551.7260817979661,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 1057,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 822556,
+        "pss_kib": 811062
+      },
+      "isekai-octane": {
+        "rps": 990.2690335752537,
+        "p50_ms": 58.285,
+        "p95_ms": 155.283,
+        "p99_ms": 192.16,
+        "cpu_us_per_response": 3468.2274247491637,
+        "rps_min": 990.2690335752537,
+        "rps_max": 990.2690335752537,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 506,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 840688,
+        "pss_kib": 829749
+      },
+      "franken-octane": {
+        "rps": 4462.433631754529,
+        "p50_ms": 14.202,
+        "p95_ms": 16.272,
+        "p99_ms": 18.165,
+        "cpu_us_per_response": 684.6149346052093,
+        "rps_min": 4462.433631754529,
+        "rps_max": 4462.433631754529,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 95016
+      },
+      "cairo-world": {
+        "rps": 254.38708631593033,
+        "p50_ms": 135.543,
+        "p95_ms": 255.152,
+        "p99_ms": 6140.344,
+        "cpu_us_per_response": 10387.547649301143,
+        "rps_min": 254.38708631593033,
+        "rps_max": 254.38708631593033,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 1574,
+          "tup_deleted": 0,
+          "tup_fetched": 25184,
+          "tup_inserted": 0,
+          "tup_returned": 26758,
+          "tup_updated": 0,
+          "xact_commit": 4722,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 149352,
+        "pss_kib": 149344
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 56.69742556683164,
+      "franken-octane": -65.22690957786051,
+      "cairo-world": 509.98618454666155
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/user",
+    "arms": {
+      "isekai-native": {
+        "rps": 1229.3194341817073,
+        "p50_ms": 44.319,
+        "p95_ms": 127.831,
+        "p99_ms": 154.622,
+        "cpu_us_per_response": 2646.900269541779,
+        "rps_min": 1229.3194341817073,
+        "rps_max": 1229.3194341817073,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 308154,
+          "tup_updated": 0,
+          "xact_commit": 51417,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 823968,
+        "pss_kib": 812474
+      },
+      "isekai-octane": {
+        "rps": 830.8201395824092,
+        "p50_ms": 61.534,
+        "p95_ms": 198.689,
+        "p99_ms": 237.585,
+        "cpu_us_per_response": 4124.080334062438,
+        "rps_min": 830.8201395824092,
+        "rps_max": 830.8201395824092,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 211302,
+          "tup_updated": 0,
+          "xact_commit": 35212,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 841432,
+        "pss_kib": 830493
+      },
+      "franken-octane": {
+        "rps": 3747.625008103647,
+        "p50_ms": 16.928,
+        "p95_ms": 19.096,
+        "p99_ms": 20.252,
+        "cpu_us_per_response": 818.674251497006,
+        "rps_min": 3747.625008103647,
+        "rps_max": 3747.625008103647,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 946974,
+          "tup_updated": 0,
+          "xact_commit": 45094,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 95144
+      },
+      "cairo-world": {
+        "rps": 238.95918993318662,
+        "p50_ms": 143.886,
+        "p95_ms": 269.53,
+        "p99_ms": 6175.303,
+        "cpu_us_per_response": 10844.024307900068,
+        "rps_min": 238.95918993318662,
+        "rps_max": 238.95918993318662,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 1481,
+          "tup_deleted": 0,
+          "tup_fetched": 115532,
+          "tup_inserted": 0,
+          "tup_returned": 181583,
+          "tup_updated": 0,
+          "xact_commit": 4445,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 154512,
+        "pss_kib": 154504
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 47.96456845636816,
+      "franken-octane": -67.1973734959208,
+      "cairo-world": 414.44743955042156
+    }
+  },
+  {
+    "c": 1,
+    "path": "/probe?bench=1",
+    "arms": {
+      "isekai-native": {
+        "rps": 769.1633981069906,
+        "p50_ms": 1.2615,
+        "p95_ms": 1.424,
+        "p99_ms": 1.7925,
+        "cpu_us_per_response": 1266.0688035832322,
+        "rps_min": 742.2574993588155,
+        "rps_max": 813.1025670809618,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 210,
+          "tup_fetched": 1457,
+          "tup_inserted": 216,
+          "tup_returned": 1825,
+          "tup_updated": 2,
+          "xact_commit": 454,
+          "xact_rollback": 2
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845498,
+        "pss_kib": 834576.5
+      },
+      "isekai-octane": {
+        "rps": 471.1838261705278,
+        "p50_ms": 2.0385,
+        "p95_ms": 2.4314999999999998,
+        "p99_ms": 2.7625,
+        "cpu_us_per_response": 2065.476869388433,
+        "rps_min": 426.1271788814237,
+        "rps_max": 506.6660490927912,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 210,
+          "tup_fetched": 1619,
+          "tup_inserted": 216,
+          "tup_returned": 2875,
+          "tup_updated": 2,
+          "xact_commit": 459,
+          "xact_rollback": 2
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 853550,
+        "pss_kib": 842594
+      },
+      "franken-octane": {
+        "rps": 2110.7609172058137,
+        "p50_ms": 0.4655,
+        "p95_ms": 0.533,
+        "p99_ms": 0.5985,
+        "cpu_us_per_response": 545.6154338366666,
+        "rps_min": 2063.625738089528,
+        "rps_max": 2140.8651254970937,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 2,
+          "tup_fetched": 733,
+          "tup_inserted": 4,
+          "tup_returned": 1027,
+          "tup_updated": 2,
+          "xact_commit": 30,
+          "xact_rollback": 2
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 85942
+      },
+      "cairo-world": {
+        "rps": 3126.253199422579,
+        "p50_ms": 0.317,
+        "p95_ms": 0.3525,
+        "p99_ms": 0.3715,
+        "cpu_us_per_response": 358.25524745545977,
+        "rps_min": 3078.1937885482525,
+        "rps_max": 3193.173674649601,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 143420,
+        "pss_kib": 143412
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 63.240619772169325,
+      "franken-octane": -63.55989956810482,
+      "cairo-world": -75.39663779475522
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/no-sql",
+    "arms": {
+      "isekai-native": {
+        "rps": 984.2952839142418,
+        "p50_ms": 0.982,
+        "p95_ms": 1.0975,
+        "p99_ms": 1.3975,
+        "cpu_us_per_response": 977.8191510512758,
+        "rps_min": 942.8262057027488,
+        "rps_max": 1032.176958524117,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 852,
+          "tup_inserted": 0,
+          "tup_returned": 1741,
+          "tup_updated": 32,
+          "xact_commit": 7,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845502,
+        "pss_kib": 834580.5
+      },
+      "isekai-octane": {
+        "rps": 515.7151154083929,
+        "p50_ms": 1.869,
+        "p95_ms": 2.1545,
+        "p99_ms": 2.6879999999999997,
+        "cpu_us_per_response": 1887.2185515528029,
+        "rps_min": 491.88752172003336,
+        "rps_max": 560.6561076433061,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 853550,
+        "pss_kib": 842594
+      },
+      "franken-octane": {
+        "rps": 2211.3318963609845,
+        "p50_ms": 0.447,
+        "p95_ms": 0.501,
+        "p99_ms": 0.5465,
+        "cpu_us_per_response": 537.1956445302504,
+        "rps_min": 2182.934511964641,
+        "rps_max": 2231.9263464305677,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 85766
+      },
+      "cairo-world": {
+        "rps": 3467.544180616679,
+        "p50_ms": 0.2845,
+        "p95_ms": 0.3195,
+        "p99_ms": 0.338,
+        "cpu_us_per_response": 324.6592442168119,
+        "rps_min": 3438.320634273579,
+        "rps_max": 3486.1450814989325,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 143488,
+        "pss_kib": 143480
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 90.86027430760528,
+      "franken-octane": -55.488577470708066,
+      "cairo-world": -71.61405211745011
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/get-pdo",
+    "arms": {
+      "isekai-native": {
+        "rps": 623.3400600003199,
+        "p50_ms": 1.556,
+        "p95_ms": 1.7255,
+        "p99_ms": 2.1985,
+        "cpu_us_per_response": 1518.4535052236556,
+        "rps_min": 614.3522482842876,
+        "rps_max": 637.0083700867001,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 29729,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845628,
+        "pss_kib": 834706.5
+      },
+      "isekai-octane": {
+        "rps": 378.7541899117962,
+        "p50_ms": 2.561,
+        "p95_ms": 2.988,
+        "p99_ms": 3.8005,
+        "cpu_us_per_response": 2541.1172903323145,
+        "rps_min": 348.854818253137,
+        "rps_max": 430.032926426548,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 18321,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 853574,
+        "pss_kib": 842618
+      },
+      "franken-octane": {
+        "rps": 2197.5935950614357,
+        "p50_ms": 0.449,
+        "p95_ms": 0.5055000000000001,
+        "p99_ms": 0.553,
+        "cpu_us_per_response": 538.9851063641424,
+        "rps_min": 2177.0969995626806,
+        "rps_max": 2207.511772923933,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 85762
+      },
+      "cairo-world": {
+        "rps": 148.71121514692862,
+        "p50_ms": 6.6795,
+        "p95_ms": 7.1899999999999995,
+        "p99_ms": 7.7524999999999995,
+        "cpu_us_per_response": 4649.835416054655,
+        "rps_min": 146.95260778398966,
+        "rps_max": 150.30570213509083,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 3569,
+          "tup_deleted": 0,
+          "tup_fetched": 50131,
+          "tup_inserted": 0,
+          "tup_returned": 54588,
+          "tup_updated": 0,
+          "xact_commit": 7143,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 144326,
+        "pss_kib": 144318
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 64.57641304126102,
+      "franken-octane": -71.63533505916986,
+      "cairo-world": 319.1614327032778
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/connect",
+    "arms": {
+      "isekai-native": {
+        "rps": 553.7581456501666,
+        "p50_ms": 1.7565,
+        "p95_ms": 1.9685,
+        "p99_ms": 2.4415,
+        "cpu_us_per_response": 1708.2063359072486,
+        "rps_min": 517.8729485033006,
+        "rps_max": 568.0465248266659,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 44260,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845524,
+        "pss_kib": 834602.5
+      },
+      "isekai-octane": {
+        "rps": 353.7234550005237,
+        "p50_ms": 2.721,
+        "p95_ms": 3.2115,
+        "p99_ms": 3.862,
+        "cpu_us_per_response": 2702.575672118819,
+        "rps_min": 320.75854313302614,
+        "rps_max": 396.7028842015784,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 29630,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 853608,
+        "pss_kib": 842652
+      },
+      "franken-octane": {
+        "rps": 1626.0502746933128,
+        "p50_ms": 0.608,
+        "p95_ms": 0.6715,
+        "p99_ms": 0.7304999999999999,
+        "cpu_us_per_response": 609.018269428014,
+        "rps_min": 1617.164609159111,
+        "rps_max": 1635.6086025612758,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 338,
+          "tup_inserted": 0,
+          "tup_returned": 3001,
+          "tup_updated": 0,
+          "xact_commit": 12,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 85976
+      },
+      "cairo-world": {
+        "rps": 145.91000254600803,
+        "p50_ms": 6.7620000000000005,
+        "p95_ms": 7.451499999999999,
+        "p99_ms": 8.4925,
+        "cpu_us_per_response": 4680.83109570114,
+        "rps_min": 138.9818208449429,
+        "rps_max": 151.71666321931767,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 3498,
+          "tup_deleted": 0,
+          "tup_fetched": 55968,
+          "tup_inserted": 0,
+          "tup_returned": 59466,
+          "tup_updated": 0,
+          "xact_commit": 10494,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 145376,
+        "pss_kib": 145368
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 56.55115255202592,
+      "franken-octane": -65.94458644554454,
+      "cairo-world": 279.5203454098747
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/user",
+    "arms": {
+      "isekai-native": {
+        "rps": 428.34187257688995,
+        "p50_ms": 2.2880000000000003,
+        "p95_ms": 2.583,
+        "p99_ms": 3.3345000000000002,
+        "cpu_us_per_response": 2178.2281455473294,
+        "rps_min": 390.4589367351534,
+        "rps_max": 439.9059334478977,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 422184,
+          "tup_updated": 0,
+          "xact_commit": 70367,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845678,
+        "pss_kib": 834756.5
+      },
+      "isekai-octane": {
+        "rps": 289.52365018476473,
+        "p50_ms": 3.3125,
+        "p95_ms": 4.0295,
+        "p99_ms": 5.552,
+        "cpu_us_per_response": 3242.482936727541,
+        "rps_min": 265.63766788792225,
+        "rps_max": 331.11208835743577,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 294084,
+          "tup_updated": 0,
+          "xact_commit": 49015,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 864914,
+        "pss_kib": 853985.5
+      },
+      "franken-octane": {
+        "rps": 1315.3416821948213,
+        "p50_ms": 0.75,
+        "p95_ms": 0.8185,
+        "p99_ms": 0.9015,
+        "cpu_us_per_response": 705.4833907793604,
+        "rps_min": 1313.832048469804,
+        "rps_max": 1328.1015896887718,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 36,
+          "tup_inserted": 0,
+          "tup_returned": 1329337,
+          "tup_updated": 0,
+          "xact_commit": 63304,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 86166
+      },
+      "cairo-world": {
+        "rps": 121.98196741835963,
+        "p50_ms": 8.171,
+        "p95_ms": 8.714500000000001,
+        "p99_ms": 9.373999999999999,
+        "cpu_us_per_response": 5345.192028094034,
+        "rps_min": 119.67775225540132,
+        "rps_max": 138.65869379177363,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 3016,
+          "tup_deleted": 0,
+          "tup_fetched": 235248,
+          "tup_inserted": 0,
+          "tup_returned": 367952,
+          "tup_updated": 0,
+          "xact_commit": 9048,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 145454,
+        "pss_kib": 145446
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 47.947109779645245,
+      "franken-octane": -67.43493509137907,
+      "cairo-world": 251.1517986161123
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/search",
+    "arms": {
+      "isekai-native": {
+        "rps": 442.08966436454455,
+        "p50_ms": 2.1685,
+        "p95_ms": 2.5635000000000003,
+        "p99_ms": 3.2325,
+        "cpu_us_per_response": 1958.993631092923,
+        "rps_min": 432.0192041116632,
+        "rps_max": 463.8368067501584,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 553076,
+          "tup_inserted": 0,
+          "tup_returned": 563712,
+          "tup_updated": 0,
+          "xact_commit": 355837,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845678,
+        "pss_kib": 834756.5
+      },
+      "isekai-octane": {
+        "rps": 307.69446617097617,
+        "p50_ms": 3.1384999999999996,
+        "p95_ms": 3.6864999999999997,
+        "p99_ms": 4.9335,
+        "cpu_us_per_response": 2929.847128390513,
+        "rps_min": 277.8078213150759,
+        "rps_max": 342.5839897304784,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 383714,
+          "tup_inserted": 0,
+          "tup_returned": 391978,
+          "tup_updated": 0,
+          "xact_commit": 231418,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 864918,
+        "pss_kib": 853989.5
+      },
+      "franken-octane": {
+        "rps": 1160.795601322991,
+        "p50_ms": 0.8534999999999999,
+        "p95_ms": 0.9275,
+        "p99_ms": 0.9944999999999999,
+        "cpu_us_per_response": 694.9669275493333,
+        "rps_min": 1156.7999789339408,
+        "rps_max": 1173.7834475368131,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 1452807,
+          "tup_inserted": 0,
+          "tup_returned": 1480785,
+          "tup_updated": 0,
+          "xact_commit": 55872,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 85710
+      },
+      "cairo-world": {
+        "rps": 124.1896280905124,
+        "p50_ms": 8.0365,
+        "p95_ms": 8.7285,
+        "p99_ms": 9.3415,
+        "cpu_us_per_response": 4924.029992044837,
+        "rps_min": 117.6788210413061,
+        "rps_max": 127.7621272410843,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 2965,
+          "tup_deleted": 0,
+          "tup_fetched": 815375,
+          "tup_inserted": 0,
+          "tup_returned": 824270,
+          "tup_updated": 0,
+          "xact_commit": 8895,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 146004,
+        "pss_kib": 145996
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 43.678133008375,
+      "franken-octane": -61.91494317684503,
+      "cairo-world": 255.979538035446
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/crud",
+    "arms": {
+      "isekai-native": {
+        "rps": 202.01628478689634,
+        "p50_ms": 3.1500000000000004,
+        "p95_ms": 4.389,
+        "p99_ms": 49.6025,
+        "cpu_us_per_response": 2800.3573215617776,
+        "rps_min": 199.1453249260121,
+        "rps_max": 226.84779428383501,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 5085,
+          "tup_fetched": 11490,
+          "tup_inserted": 5085,
+          "tup_returned": 25425,
+          "tup_updated": 5085,
+          "xact_commit": 25426,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845676,
+        "pss_kib": 834754
+      },
+      "isekai-octane": {
+        "rps": 199.21928841498126,
+        "p50_ms": 4.1375,
+        "p95_ms": 5.278499999999999,
+        "p99_ms": 15.133000000000001,
+        "cpu_us_per_response": 3832.405650432216,
+        "rps_min": 171.77347027894112,
+        "rps_max": 224.44426300801967,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 4568,
+          "tup_fetched": 10318,
+          "tup_inserted": 4568,
+          "tup_returned": 24151,
+          "tup_updated": 4575,
+          "xact_commit": 22850,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 877740,
+        "pss_kib": 866814
+      },
+      "franken-octane": {
+        "rps": 459.78543896465794,
+        "p50_ms": 1.547,
+        "p95_ms": 2.0355,
+        "p99_ms": 23.212,
+        "cpu_us_per_response": 1061.105772294374,
+        "rps_min": 305.67898535522744,
+        "rps_max": 545.4593632774358,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 10746,
+          "tup_fetched": 40948,
+          "tup_inserted": 10746,
+          "tup_returned": 53819,
+          "tup_updated": 10746,
+          "xact_commit": 10747,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 85872
+      },
+      "cairo-world": {
+        "rps": 86.2607564844739,
+        "p50_ms": 8.618500000000001,
+        "p95_ms": 20.683,
+        "p99_ms": 116.1645,
+        "cpu_us_per_response": 5268.267479633023,
+        "rps_min": 65.08197229367465,
+        "rps_max": 104.40021079851175,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 2062,
+          "tup_deleted": 2062,
+          "tup_fetched": 175432,
+          "tup_inserted": 2062,
+          "tup_returned": 186630,
+          "tup_updated": 2062,
+          "xact_commit": 6191,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 146036,
+        "pss_kib": 146028
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 1.4039786981312918,
+      "franken-octane": -56.06292247057772,
+      "cairo-world": 134.19257263673234
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/user-raw",
+    "arms": {
+      "isekai-native": {
+        "rps": 526.73102838763,
+        "p50_ms": 1.834,
+        "p95_ms": 2.1565000000000003,
+        "p99_ms": 2.4379999999999997,
+        "cpu_us_per_response": 1740.7233168124762,
+        "rps_min": 504.4035748499412,
+        "rps_max": 549.5769940204757,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 913,
+          "tup_inserted": 0,
+          "tup_returned": 1276155,
+          "tup_updated": 0,
+          "xact_commit": 89087,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 845674,
+        "pss_kib": 834752
+      },
+      "isekai-octane": {
+        "rps": 351.91445829719794,
+        "p50_ms": 2.7279999999999998,
+        "p95_ms": 3.3040000000000003,
+        "p99_ms": 4.3004999999999995,
+        "cpu_us_per_response": 2670.5433942619857,
+        "rps_min": 319.7967166092816,
+        "rps_max": 382.5134700219229,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 842500,
+          "tup_updated": 0,
+          "xact_commit": 58973,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 877740,
+        "pss_kib": 866814
+      },
+      "franken-octane": {
+        "rps": 1525.8699220875783,
+        "p50_ms": 0.6485000000000001,
+        "p95_ms": 0.7115,
+        "p99_ms": 0.7665,
+        "cpu_us_per_response": 604.8011644598816,
+        "rps_min": 1494.3557946658148,
+        "rps_max": 1554.8678362339201,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 3658400,
+          "tup_updated": 0,
+          "xact_commit": 73169,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 86052
+      },
+      "cairo-world": {
+        "rps": 133.1957565534994,
+        "p50_ms": 7.4655000000000005,
+        "p95_ms": 8.0545,
+        "p99_ms": 8.955,
+        "cpu_us_per_response": 4810.905961508372,
+        "rps_min": 123.98851039803645,
+        "rps_max": 148.3919953593776,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 3235,
+          "tup_deleted": 0,
+          "tup_fetched": 242625,
+          "tup_inserted": 0,
+          "tup_returned": 572595,
+          "tup_updated": 0,
+          "xact_commit": 9705,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 146032,
+        "pss_kib": 146024
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 49.67587036244938,
+      "franken-octane": -65.47995207435527,
+      "cairo-world": 295.45631333687663
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/search-raw",
+    "arms": {
+      "isekai-native": {
+        "rps": 496.1877586471471,
+        "p50_ms": 1.9365,
+        "p95_ms": 2.2515,
+        "p99_ms": 3.032,
+        "cpu_us_per_response": 1733.5791338493827,
+        "rps_min": 460.40784169702033,
+        "rps_max": 507.25504697108414,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 611260,
+          "tup_inserted": 0,
+          "tup_returned": 623015,
+          "tup_updated": 0,
+          "xact_commit": 82295,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 825316,
+        "pss_kib": 814361.5
+      },
+      "isekai-octane": {
+        "rps": 316.184594025836,
+        "p50_ms": 3.024,
+        "p95_ms": 3.773,
+        "p99_ms": 4.964,
+        "cpu_us_per_response": 2841.0236318033103,
+        "rps_min": 277.4540351148493,
+        "rps_max": 360.9030975183163,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 397044,
+          "tup_inserted": 0,
+          "tup_returned": 405633,
+          "tup_updated": 0,
+          "xact_commit": 53353,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 877740,
+        "pss_kib": 866814
+      },
+      "franken-octane": {
+        "rps": 1262.0049150936818,
+        "p50_ms": 0.785,
+        "p95_ms": 0.85,
+        "p99_ms": 0.9115,
+        "cpu_us_per_response": 627.2053179308721,
+        "rps_min": 1243.7220202125243,
+        "rps_max": 1280.1167421137243,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 1575384,
+          "tup_inserted": 0,
+          "tup_returned": 1605678,
+          "tup_updated": 0,
+          "xact_commit": 60589,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 86022
+      },
+      "cairo-world": {
+        "rps": 126.25483613150348,
+        "p50_ms": 7.848,
+        "p95_ms": 8.609,
+        "p99_ms": 9.2595,
+        "cpu_us_per_response": 4823.863279368337,
+        "rps_min": 117.37175179920074,
+        "rps_max": 133.77881846480892,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 3024,
+          "tup_deleted": 0,
+          "tup_fetched": 831924,
+          "tup_inserted": 0,
+          "tup_returned": 842772,
+          "tup_updated": 0,
+          "xact_commit": 9082,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 146920,
+        "pss_kib": 146912
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 56.929770780230584,
+      "franken-octane": -60.68258112843294,
+      "cairo-world": 293.0049524046207
+    }
+  },
+  {
+    "c": 64,
+    "path": "/probe?bench=1",
+    "arms": {
+      "isekai-native": {
+        "rps": 2645.5571676779614,
+        "p50_ms": 23.691499999999998,
+        "p95_ms": 26.3155,
+        "p99_ms": 38.596500000000006,
+        "cpu_us_per_response": 1407.3337840384156,
+        "rps_min": 2591.833873056726,
+        "rps_max": 2670.3027671149375,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 48828,
+          "tup_inserted": 0,
+          "tup_returned": 49767,
+          "tup_updated": 0,
+          "xact_commit": 6568,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 819170,
+        "pss_kib": 808213
+      },
+      "isekai-octane": {
+        "rps": 1544.554647099108,
+        "p50_ms": 40.477000000000004,
+        "p95_ms": 45.6435,
+        "p99_ms": 58.423,
+        "cpu_us_per_response": 2451.320510400145,
+        "rps_min": 1447.799049199184,
+        "rps_max": 1581.2213411908822,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 32604,
+          "tup_inserted": 0,
+          "tup_returned": 33231,
+          "tup_updated": 0,
+          "xact_commit": 4391,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 879716,
+        "pss_kib": 868790
+      },
+      "franken-octane": {
+        "rps": 6051.1485114783845,
+        "p50_ms": 10.504000000000001,
+        "p95_ms": 13.9625,
+        "p99_ms": 16.381999999999998,
+        "cpu_us_per_response": 572.1288247662128,
+        "rps_min": 5952.2145778679305,
+        "rps_max": 6083.692575948408,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 130489,
+          "tup_inserted": 0,
+          "tup_returned": 134767,
+          "tup_updated": 0,
+          "xact_commit": 5011,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 92386
+      },
+      "cairo-world": {
+        "rps": 11938.520107073866,
+        "p50_ms": 5.228,
+        "p95_ms": 7.5975,
+        "p99_ms": 9.701,
+        "cpu_us_per_response": 281.33780317251166,
+        "rps_min": 11403.491392063093,
+        "rps_max": 12458.588197607181,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 150478,
+        "pss_kib": 150470
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 71.28284665399775,
+      "franken-octane": -56.28008199336669,
+      "cairo-world": -77.84015821097957
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/no-sql",
+    "arms": {
+      "isekai-native": {
+        "rps": 3227.73593535492,
+        "p50_ms": 19.3135,
+        "p95_ms": 22.041,
+        "p99_ms": 34.466,
+        "cpu_us_per_response": 1136.241889611851,
+        "rps_min": 3049.2761498014615,
+        "rps_max": 3314.5419590049264,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 165,
+          "tup_inserted": 0,
+          "tup_returned": 1053,
+          "tup_updated": 0,
+          "xact_commit": 189,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 848288,
+        "pss_kib": 837331
+      },
+      "isekai-octane": {
+        "rps": 1680.3478640143458,
+        "p50_ms": 37.218999999999994,
+        "p95_ms": 41.852000000000004,
+        "p99_ms": 55.1905,
+        "cpu_us_per_response": 2247.410993762035,
+        "rps_min": 1638.750552385503,
+        "rps_max": 1740.0699402256203,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 127,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 855810,
+        "pss_kib": 844845.5
+      },
+      "franken-octane": {
+        "rps": 6553.338712647888,
+        "p50_ms": 9.667,
+        "p95_ms": 13.128,
+        "p99_ms": 15.4375,
+        "cpu_us_per_response": 520.2219977585717,
+        "rps_min": 6461.933363725591,
+        "rps_max": 6711.761190830909,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 92006
+      },
+      "cairo-world": {
+        "rps": 13747.442326495882,
+        "p50_ms": 4.5375,
+        "p95_ms": 6.8045,
+        "p99_ms": 8.868500000000001,
+        "cpu_us_per_response": 238.4401980912252,
+        "rps_min": 13624.253179000734,
+        "rps_max": 14347.500706908788,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 149602,
+        "pss_kib": 149594
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 92.08736503189697,
+      "franken-octane": -50.74669451885011,
+      "cairo-world": -76.52118947875852
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/get-pdo",
+    "arms": {
+      "isekai-native": {
+        "rps": 1744.9410753524771,
+        "p50_ms": 32.7325,
+        "p95_ms": 90.14699999999999,
+        "p99_ms": 106.6225,
+        "cpu_us_per_response": 1923.4525092882673,
+        "rps_min": 1710.8079441860311,
+        "rps_max": 1797.7350726804293,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 3072,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 852024,
+        "pss_kib": 841067
+      },
+      "isekai-octane": {
+        "rps": 1118.6371532311596,
+        "p50_ms": 49.294,
+        "p95_ms": 152.435,
+        "p99_ms": 183.7215,
+        "cpu_us_per_response": 3173.2089052616284,
+        "rps_min": 1056.129905636368,
+        "rps_max": 1298.03073550167,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 1892,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865524,
+        "pss_kib": 854559.5
+      },
+      "franken-octane": {
+        "rps": 6421.622009621057,
+        "p50_ms": 9.870999999999999,
+        "p95_ms": 13.3765,
+        "p99_ms": 15.735999999999999,
+        "cpu_us_per_response": 529.6213478443068,
+        "rps_min": 6226.336991193318,
+        "rps_max": 6634.2779011986795,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 165,
+          "tup_inserted": 0,
+          "tup_returned": 1053,
+          "tup_updated": 0,
+          "xact_commit": 5,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 92432
+      },
+      "cairo-world": {
+        "rps": 294.7542376042942,
+        "p50_ms": 117.466,
+        "p95_ms": 217.94099999999997,
+        "p99_ms": 6127.648,
+        "cpu_us_per_response": 8575.941330899332,
+        "rps_min": 281.156345252227,
+        "rps_max": 302.1007509245758,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 7246,
+          "tup_deleted": 0,
+          "tup_fetched": 101444,
+          "tup_inserted": 0,
+          "tup_returned": 108690,
+          "tup_updated": 0,
+          "xact_commit": 14492,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 150998,
+        "pss_kib": 150990
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 55.988120930209774,
+      "franken-octane": -72.82709769061218,
+      "cairo-world": 491.9986391154281
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/connect",
+    "arms": {
+      "isekai-native": {
+        "rps": 1555.215694792501,
+        "p50_ms": 35.064,
+        "p95_ms": 101.378,
+        "p99_ms": 121.93700000000001,
+        "cpu_us_per_response": 2082.4117731104443,
+        "rps_min": 1518.7177233097964,
+        "rps_max": 1638.6488989944248,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 4027,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 852052,
+        "pss_kib": 841122.5
+      },
+      "isekai-octane": {
+        "rps": 1012.2204797690988,
+        "p50_ms": 53.7615,
+        "p95_ms": 161.9225,
+        "p99_ms": 198.601,
+        "cpu_us_per_response": 3393.1055667428923,
+        "rps_min": 972.159575250218,
+        "rps_max": 1053.0699263248125,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 162,
+          "tup_inserted": 0,
+          "tup_returned": 1050,
+          "tup_updated": 0,
+          "xact_commit": 2424,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865836,
+        "pss_kib": 854871.5
+      },
+      "franken-octane": {
+        "rps": 4474.219519182454,
+        "p50_ms": 14.158999999999999,
+        "p95_ms": 16.227,
+        "p99_ms": 17.8035,
+        "cpu_us_per_response": 684.0541955360659,
+        "rps_min": 4452.542293415903,
+        "rps_max": 4537.715268344297,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 0,
+          "tup_updated": 0,
+          "xact_commit": 0,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 91684
+      },
+      "cairo-world": {
+        "rps": 291.04512284906053,
+        "p50_ms": 118.1215,
+        "p95_ms": 218.35649999999998,
+        "p99_ms": 6133.6175,
+        "cpu_us_per_response": 8610.79304984841,
+        "rps_min": 277.3280141582909,
+        "rps_max": 294.15978565070736,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 7133,
+          "tup_deleted": 0,
+          "tup_fetched": 114452,
+          "tup_inserted": 0,
+          "tup_returned": 123361,
+          "tup_updated": 0,
+          "xact_commit": 21409,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 153064,
+        "pss_kib": 153056
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 53.643966495053206,
+      "franken-octane": -65.24051428132263,
+      "cairo-world": 434.35552520804623
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/user",
+    "arms": {
+      "isekai-native": {
+        "rps": 1209.8051082333075,
+        "p50_ms": 44.652,
+        "p95_ms": 129.591,
+        "p99_ms": 156.976,
+        "cpu_us_per_response": 2684.575560683341,
+        "rps_min": 1189.8455699600236,
+        "rps_max": 1260.5138084913697,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 2,
+          "tup_fetched": 1091,
+          "tup_inserted": 2,
+          "tup_returned": 1215496,
+          "tup_updated": 26,
+          "xact_commit": 201933,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 852598,
+        "pss_kib": 841641
+      },
+      "isekai-octane": {
+        "rps": 855.9487721958274,
+        "p50_ms": 62.9265,
+        "p95_ms": 184.153,
+        "p99_ms": 228.2045,
+        "cpu_us_per_response": 4016.332820714492,
+        "rps_min": 840.3994256084288,
+        "rps_max": 901.5521612558622,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 874272,
+          "tup_updated": 0,
+          "xact_commit": 145672,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 866090,
+        "pss_kib": 855125.5
+      },
+      "franken-octane": {
+        "rps": 3728.7215409975342,
+        "p50_ms": 16.999499999999998,
+        "p95_ms": 19.198,
+        "p99_ms": 20.372999999999998,
+        "cpu_us_per_response": 822.8991818885197,
+        "rps_min": 3626.7947449528797,
+        "rps_max": 3775.6137366659823,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 3755724,
+          "tup_updated": 0,
+          "xact_commit": 178842,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 92070
+      },
+      "cairo-world": {
+        "rps": 255.35193125435433,
+        "p50_ms": 134.566,
+        "p95_ms": 251.08100000000002,
+        "p99_ms": 6139.7715,
+        "cpu_us_per_response": 9627.377705387806,
+        "rps_min": 244.2114777780468,
+        "rps_max": 276.58065439629803,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 6381,
+          "tup_deleted": 0,
+          "tup_fetched": 497718,
+          "tup_inserted": 0,
+          "tup_returned": 778482,
+          "tup_updated": 0,
+          "xact_commit": 19143,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 155742,
+        "pss_kib": 155734
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 41.34083107914355,
+      "franken-octane": -67.55442596258739,
+      "cairo-world": 373.77950199570995
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/search",
+    "arms": {
+      "isekai-native": {
+        "rps": 1264.904510454478,
+        "p50_ms": 42.101,
+        "p95_ms": 121.67150000000001,
+        "p99_ms": 142.26749999999998,
+        "cpu_us_per_response": 2344.8511180774003,
+        "rps_min": 1226.7997866723201,
+        "rps_max": 1335.2750499403794,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 1550585,
+          "tup_inserted": 0,
+          "tup_returned": 1580394,
+          "tup_updated": 0,
+          "xact_commit": 208724,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 852134,
+        "pss_kib": 841177
+      },
+      "isekai-octane": {
+        "rps": 875.780567225604,
+        "p50_ms": 61.771,
+        "p95_ms": 180.63549999999998,
+        "p99_ms": 218.8835,
+        "cpu_us_per_response": 3685.6979905080425,
+        "rps_min": 851.9296305462962,
+        "rps_max": 922.2492422844575,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 2,
+          "tup_fetched": 1089969,
+          "tup_inserted": 2,
+          "tup_returned": 1111795,
+          "tup_updated": 59,
+          "xact_commit": 146614,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 866266,
+        "pss_kib": 855301.5
+      },
+      "franken-octane": {
+        "rps": 3232.92541844022,
+        "p50_ms": 19.601,
+        "p95_ms": 21.7425,
+        "p99_ms": 23.467,
+        "cpu_us_per_response": 825.85752611881,
+        "rps_min": 3177.9990102186043,
+        "rps_max": 3333.276837115755,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 4062306,
+          "tup_inserted": 0,
+          "tup_returned": 4141314,
+          "tup_updated": 0,
+          "xact_commit": 156243,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 92398
+      },
+      "cairo-world": {
+        "rps": 244.67666084473785,
+        "p50_ms": 140.3615,
+        "p95_ms": 251.54950000000002,
+        "p99_ms": 6179.263,
+        "cpu_us_per_response": 9479.113544192694,
+        "rps_min": 228.86655958466406,
+        "rps_max": 266.70009952506433,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 6122,
+          "tup_deleted": 0,
+          "tup_fetched": 1683564,
+          "tup_inserted": 0,
+          "tup_returned": 1702817,
+          "tup_updated": 0,
+          "xact_commit": 18368,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 156222,
+        "pss_kib": 156214
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 44.43167133310395,
+      "franken-octane": -60.874305876664714,
+      "cairo-world": 416.96982707195616
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/crud",
+    "arms": {
+      "isekai-native": {
+        "rps": 754.8973608230589,
+        "p50_ms": 70.42099999999999,
+        "p95_ms": 186.818,
+        "p99_ms": 278.933,
+        "cpu_us_per_response": 3103.8099935335367,
+        "rps_min": 722.7087142496582,
+        "rps_max": 900.8342113883975,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 18166,
+          "tup_fetched": 90964,
+          "tup_inserted": 18166,
+          "tup_returned": 91106,
+          "tup_updated": 18166,
+          "xact_commit": 91053,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 852204,
+        "pss_kib": 841247
+      },
+      "isekai-octane": {
+        "rps": 517.3773000467577,
+        "p50_ms": 107.0815,
+        "p95_ms": 275.457,
+        "p99_ms": 396.38199999999995,
+        "cpu_us_per_response": 4461.403263468611,
+        "rps_min": 458.22160773487326,
+        "rps_max": 559.3973381941133,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 11928,
+          "tup_fetched": 60572,
+          "tup_inserted": 11928,
+          "tup_returned": 61505,
+          "tup_updated": 11928,
+          "xact_commit": 59584,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 866120,
+        "pss_kib": 855155.5
+      },
+      "franken-octane": {
+        "rps": 814.8894362362505,
+        "p50_ms": 37.3715,
+        "p95_ms": 253.25900000000001,
+        "p99_ms": 420.606,
+        "cpu_us_per_response": 1302.0372041135706,
+        "rps_min": 533.1095064099347,
+        "rps_max": 1535.5076248766081,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 22470,
+          "tup_fetched": 109984,
+          "tup_inserted": 22470,
+          "tup_returned": 114558,
+          "tup_updated": 22470,
+          "xact_commit": 22480,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 91546
+      },
+      "cairo-world": {
+        "rps": 222.12798710753327,
+        "p50_ms": 149.56650000000002,
+        "p95_ms": 522.6095,
+        "p99_ms": 4561.17,
+        "cpu_us_per_response": 9533.539039803125,
+        "rps_min": 201.37474757526283,
+        "rps_max": 253.0074524104453,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 5598,
+          "tup_deleted": 5598,
+          "tup_fetched": 491772,
+          "tup_inserted": 5598,
+          "tup_returned": 503919,
+          "tup_updated": 5598,
+          "xact_commit": 16794,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 154602,
+        "pss_kib": 154594
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 45.90848124856568,
+      "franken-octane": -7.36198958355363,
+      "cairo-world": 239.8479276083339
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/user-raw",
+    "arms": {
+      "isekai-native": {
+        "rps": 1518.7971496854236,
+        "p50_ms": 34.787,
+        "p95_ms": 106.23849999999999,
+        "p99_ms": 127.5885,
+        "cpu_us_per_response": 2069.9100443217603,
+        "rps_min": 1470.6902968727252,
+        "rps_max": 1563.789295467845,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 165,
+          "tup_inserted": 0,
+          "tup_returned": 3519153,
+          "tup_updated": 0,
+          "xact_commit": 246415,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 851468,
+        "pss_kib": 840511
+      },
+      "isekai-octane": {
+        "rps": 1002.4648335329314,
+        "p50_ms": 54.6395,
+        "p95_ms": 161.4035,
+        "p99_ms": 200.5915,
+        "cpu_us_per_response": 3373.7928246512,
+        "rps_min": 955.3674271559257,
+        "rps_max": 1033.1863290851638,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 162,
+          "tup_inserted": 0,
+          "tup_returned": 2361350,
+          "tup_updated": 0,
+          "xact_commit": 165252,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865710,
+        "pss_kib": 854745.5
+      },
+      "franken-octane": {
+        "rps": 4393.981191375724,
+        "p50_ms": 14.413,
+        "p95_ms": 16.454,
+        "p99_ms": 17.653,
+        "cpu_us_per_response": 677.5648213059959,
+        "rps_min": 4268.909368141227,
+        "rps_max": 4501.728012424064,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 0,
+          "tup_inserted": 0,
+          "tup_returned": 10563000,
+          "tup_updated": 0,
+          "xact_commit": 211261,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 91896
+      },
+      "cairo-world": {
+        "rps": 263.36333033256096,
+        "p50_ms": 130.6055,
+        "p95_ms": 248.0985,
+        "p99_ms": 6080.155000000001,
+        "cpu_us_per_response": 9174.467119752724,
+        "rps_min": 249.22891262672374,
+        "rps_max": 284.82274120733393,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 6550,
+          "tup_deleted": 0,
+          "tup_fetched": 491250,
+          "tup_inserted": 0,
+          "tup_returned": 1159350,
+          "tup_updated": 0,
+          "xact_commit": 19650,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 150684,
+        "pss_kib": 150676
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 51.50627721601073,
+      "franken-octane": -65.43460056983314,
+      "cairo-world": 476.69271867407235
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/search-raw",
+    "arms": {
+      "isekai-native": {
+        "rps": 1368.857637613627,
+        "p50_ms": 38.1485,
+        "p95_ms": 114.963,
+        "p99_ms": 138.3365,
+        "cpu_us_per_response": 2155.1101254782675,
+        "rps_min": 1306.3423259384545,
+        "rps_max": 1383.5523115645158,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 1666236,
+          "tup_inserted": 0,
+          "tup_returned": 1698279,
+          "tup_updated": 0,
+          "xact_commit": 224322,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 851174,
+        "pss_kib": 840217
+      },
+      "isekai-octane": {
+        "rps": 910.1366947464055,
+        "p50_ms": 58.159,
+        "p95_ms": 174.35750000000002,
+        "p99_ms": 209.434,
+        "cpu_us_per_response": 3536.650489249085,
+        "rps_min": 884.1769586034939,
+        "rps_max": 948.9821123825278,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 1126996,
+          "tup_inserted": 0,
+          "tup_returned": 1148669,
+          "tup_updated": 0,
+          "xact_commit": 151722,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 865006,
+        "pss_kib": 854080
+      },
+      "franken-octane": {
+        "rps": 3513.118735315516,
+        "p50_ms": 18.052500000000002,
+        "p95_ms": 20.0155,
+        "p99_ms": 21.368000000000002,
+        "cpu_us_per_response": 733.1382656594401,
+        "rps_min": 3433.3227878388293,
+        "rps_max": 3611.045335393844,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 0,
+          "tup_deleted": 0,
+          "tup_fetched": 4637842,
+          "tup_inserted": 0,
+          "tup_returned": 4727918,
+          "tup_updated": 0,
+          "xact_commit": 178389,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "docker-cgroup",
+        "cgroup_memory_kib": 91980
+      },
+      "cairo-world": {
+        "rps": 250.73528935677427,
+        "p50_ms": 137.0235,
+        "p95_ms": 247.209,
+        "p99_ms": 6156.191,
+        "cpu_us_per_response": 9276.01322873557,
+        "rps_min": 236.96991674156214,
+        "rps_max": 270.55083183107837,
+        "errors": 0,
+        "db_delta": {
+          "sessions": 6260,
+          "tup_deleted": 0,
+          "tup_fetched": 1721500,
+          "tup_inserted": 0,
+          "tup_returned": 1740280,
+          "tup_updated": 0,
+          "xact_commit": 18780,
+          "xact_rollback": 0
+        },
+        "memory_accounting": "proc-tree",
+        "rss_kib": 146404,
+        "pss_kib": 146396
+      }
+    },
+    "rps_delta_pct": {
+      "isekai-octane": 50.40132383576035,
+      "franken-octane": -61.0358276862883,
+      "cairo-world": 445.93736730287816
+    }
+  }
+]

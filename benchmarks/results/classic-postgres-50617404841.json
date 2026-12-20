@@ -1,0 +1,422 @@
+[
+  {
+    "c": 1,
+    "path": "/__classic_no_db",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 291.284882947803,
+        "p50_ms": 3.362,
+        "p95_ms": 3.776,
+        "p99_ms": 4.299,
+        "cpu_us_per_response": 3432.4942791762014,
+        "rps_min": 291.284882947803,
+        "rps_max": 291.284882947803,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87448,
+        "pss_kib": 75802
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 285.0930176371104,
+        "p50_ms": 3.474,
+        "p95_ms": 3.819,
+        "p99_ms": 3.993,
+        "cpu_us_per_response": 3512.565751022794,
+        "rps_min": 285.0930176371104,
+        "rps_max": 285.0930176371104,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87480,
+        "pss_kib": 75786
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": 2.171875467877693
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/get-pdo",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 105.06937242779853,
+        "p50_ms": 9.48,
+        "p95_ms": 10.127,
+        "p99_ms": 10.616,
+        "cpu_us_per_response": 7575.27733755943,
+        "rps_min": 105.06937242779853,
+        "rps_max": 105.06937242779853,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87552,
+        "pss_kib": 75906
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 242.7323566729574,
+        "p50_ms": 4.049,
+        "p95_ms": 4.659,
+        "p99_ms": 4.924,
+        "cpu_us_per_response": 3994.509265614276,
+        "rps_min": 242.7323566729574,
+        "rps_max": 242.7323566729574,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87488,
+        "pss_kib": 75794
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -56.713899264216124
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/connect",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 100.22602466958709,
+        "p50_ms": 9.914,
+        "p95_ms": 10.719,
+        "p99_ms": 11.73,
+        "cpu_us_per_response": 7790.697674418605,
+        "rps_min": 100.22602466958709,
+        "rps_max": 100.22602466958709,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87568,
+        "pss_kib": 75922
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 244.10482677721643,
+        "p50_ms": 4.044,
+        "p95_ms": 4.509,
+        "p99_ms": 4.785,
+        "cpu_us_per_response": 3911.2627986348125,
+        "rps_min": 244.10482677721643,
+        "rps_max": 244.10482677721643,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87500,
+        "pss_kib": 75806
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -58.941399892490075
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/user",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 89.06442071168965,
+        "p50_ms": 11.209,
+        "p95_ms": 12.077,
+        "p99_ms": 12.513,
+        "cpu_us_per_response": 8560.747663551401,
+        "rps_min": 89.06442071168965,
+        "rps_max": 89.06442071168965,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87644,
+        "pss_kib": 75998
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 216.5882617159255,
+        "p50_ms": 4.53,
+        "p95_ms": 5.166,
+        "p99_ms": 5.676,
+        "cpu_us_per_response": 4353.846153846154,
+        "rps_min": 216.5882617159255,
+        "rps_max": 216.5882617159255,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87564,
+        "pss_kib": 75870
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -58.87846367754433
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/search",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 88.27173437469553,
+        "p50_ms": 11.239,
+        "p95_ms": 12.333,
+        "p99_ms": 12.983,
+        "cpu_us_per_response": 8245.283018867925,
+        "rps_min": 88.27173437469553,
+        "rps_max": 88.27173437469553,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87656,
+        "pss_kib": 76010
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 218.0347919566649,
+        "p50_ms": 4.542,
+        "p95_ms": 5.079,
+        "p99_ms": 5.526,
+        "cpu_us_per_response": 4209.320091673033,
+        "rps_min": 218.0347919566649,
+        "rps_max": 218.0347919566649,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87584,
+        "pss_kib": 75890
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -59.51484000212231
+    }
+  },
+  {
+    "c": 1,
+    "path": "/db/crud",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 64.56368758496865,
+        "p50_ms": 12.226,
+        "p95_ms": 21.869,
+        "p99_ms": 129.431,
+        "cpu_us_per_response": 8737.113402061856,
+        "rps_min": 64.56368758496865,
+        "rps_max": 64.56368758496865,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87700,
+        "pss_kib": 76054
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 104.81525270224219,
+        "p50_ms": 5.681,
+        "p95_ms": 8.971,
+        "p99_ms": 152.223,
+        "cpu_us_per_response": 4928.457869634341,
+        "rps_min": 104.81525270224219,
+        "rps_max": 104.81525270224219,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 87600,
+        "pss_kib": 75797
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -38.40239285747816
+    }
+  },
+  {
+    "c": 64,
+    "path": "/__classic_no_db",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 881.7061532716485,
+        "p50_ms": 71.928,
+        "p95_ms": 76.721,
+        "p99_ms": 81.828,
+        "cpu_us_per_response": 4263.305322128852,
+        "rps_min": 881.7061532716485,
+        "rps_max": 881.7061532716485,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 91688,
+        "pss_kib": 80042
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 887.4934878724591,
+        "p50_ms": 71.818,
+        "p95_ms": 74.892,
+        "p99_ms": 76.79,
+        "cpu_us_per_response": 4259.74025974026,
+        "rps_min": 887.4934878724591,
+        "rps_max": 887.4934878724591,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 91024,
+        "pss_kib": 79330
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -0.6520988243738257
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/get-pdo",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 230.1155876022275,
+        "p50_ms": 277.424,
+        "p95_ms": 289.364,
+        "p99_ms": 293.865,
+        "cpu_us_per_response": 11504.85436893204,
+        "rps_min": 230.1155876022275,
+        "rps_max": 230.1155876022275,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 92832,
+        "pss_kib": 81186
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 756.8781963678066,
+        "p50_ms": 84.072,
+        "p95_ms": 89.154,
+        "p99_ms": 93.106,
+        "cpu_us_per_response": 4641.615986099045,
+        "rps_min": 756.8781963678066,
+        "rps_max": 756.8781963678066,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 91712,
+        "pss_kib": 80018
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -69.5967477057032
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/connect",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 221.67839109685957,
+        "p50_ms": 288.599,
+        "p95_ms": 301.5,
+        "p99_ms": 306.221,
+        "cpu_us_per_response": 11612.670986321094,
+        "rps_min": 221.67839109685957,
+        "rps_max": 221.67839109685957,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 92916,
+        "pss_kib": 81270
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 705.9855755654123,
+        "p50_ms": 90.032,
+        "p95_ms": 96.045,
+        "p99_ms": 98.986,
+        "cpu_us_per_response": 4825.581395348837,
+        "rps_min": 705.9855755654123,
+        "rps_max": 705.9855755654123,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 92056,
+        "pss_kib": 80362
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -68.60015292531708
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/user",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 209.40536496862572,
+        "p50_ms": 302.726,
+        "p95_ms": 327.957,
+        "p99_ms": 337.942,
+        "cpu_us_per_response": 12198.6353297953,
+        "rps_min": 209.40536496862572,
+        "rps_max": 209.40536496862572,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 93640,
+        "pss_kib": 81994
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 623.7826105294046,
+        "p50_ms": 101.652,
+        "p95_ms": 110.667,
+        "p99_ms": 128.738,
+        "cpu_us_per_response": 5424.888187319127,
+        "rps_min": 623.7826105294046,
+        "rps_max": 623.7826105294046,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 92364,
+        "pss_kib": 80670
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -66.42975270007875
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/search",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 206.015427948568,
+        "p50_ms": 309.636,
+        "p95_ms": 326.78,
+        "p99_ms": 340.908,
+        "cpu_us_per_response": 11905.864197530864,
+        "rps_min": 206.015427948568,
+        "rps_max": 206.015427948568,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 93360,
+        "pss_kib": 81714
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 638.0914159066394,
+        "p50_ms": 100.083,
+        "p95_ms": 105.5,
+        "p99_ms": 107.823,
+        "cpu_us_per_response": 4980.714836718951,
+        "rps_min": 638.0914159066394,
+        "rps_max": 638.0914159066394,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 92540,
+        "pss_kib": 80846
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -67.71380670340963
+    }
+  },
+  {
+    "c": 64,
+    "path": "/db/crud",
+    "arms": {
+      "tensekai-classic@direct": {
+        "rps": 169.9685898046041,
+        "p50_ms": 336.639,
+        "p95_ms": 519.591,
+        "p99_ms": 805.556,
+        "cpu_us_per_response": 11879.06976744186,
+        "rps_min": 169.9685898046041,
+        "rps_max": 169.9685898046041,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 93688,
+        "pss_kib": 82042
+      },
+      "tensekai-classic@native-pool": {
+        "rps": 395.3733829757428,
+        "p50_ms": 124.082,
+        "p95_ms": 343.147,
+        "p99_ms": 407.367,
+        "cpu_us_per_response": 5489.711934156378,
+        "rps_min": 395.3733829757428,
+        "rps_max": 395.3733829757428,
+        "errors": 0,
+        "memory_accounting": "proc-tree",
+        "rss_kib": 92904,
+        "pss_kib": 81210
+      }
+    },
+    "rps_delta_pct": {
+      "tensekai-classic@native-pool": -57.010613985860516
+    }
+  }
+]
