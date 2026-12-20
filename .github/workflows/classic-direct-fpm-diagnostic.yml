@@ -1,7 +1,7 @@
-name: Laravel Classic matched HTTP and bootstrap attribution
+name: Laravel Classic matched realpath and JIT profiles
 on:
   push:
-    branches: [benchmark/classic-cost-attribution-20261220]
+    branches: [benchmark/classic-cache-comparison-20261220]
     paths: [benchmarks/classic-direct-fpm-core.json]
 permissions:
   contents: read
@@ -14,13 +14,22 @@ jobs:
         include:
           - engine: postgres
             mode: classic
+            jit: tracing
           - engine: mysql
             mode: classic
-    name: ${{ matrix.engine }} (${{ matrix.mode }})
+            jit: tracing
+          - engine: postgres
+            mode: classic
+            jit: disable
+          - engine: mysql
+            mode: classic
+            jit: disable
+    name: ${{ matrix.engine }} (cache 4M, JIT ${{ matrix.jit }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
+      LARAVEL_CLASSIC_JIT: ${{ matrix.jit }}
       LARAVEL_SQL_REFERENCE_ONLY: '1'
       PHP_INI_SCAN_DIR: ''
       SAKER_FIXTURE_DB_ENGINE: ${{ matrix.engine }}
@@ -232,6 +241,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-classic-${{ matrix.engine }}-fpm-diagnostic
+          name: laravel-classic-${{ matrix.engine }}-${{ matrix.jit }}-cache4M
           path: results
 

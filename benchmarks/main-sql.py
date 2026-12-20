@@ -117,7 +117,11 @@ def verify(port):
         call(port, method, path, expect)
     assert json.loads(call(port, "POST", "/__db_rollback"))["rollback"] is True
     jit = json.loads(call(port, "GET", "/__jit"))
-    assert jit["opcache"] and jit["jit"]["on"] and jit["jit"]["kind"] == 5, jit
+    assert jit["opcache"], jit
+    if os.environ.get("LARAVEL_CLASSIC_JIT") == "disable":
+        assert not jit["jit"]["on"], jit
+    else:
+        assert jit["jit"]["on"] and jit["jit"]["kind"] == 5, jit
     return jit
 
 def empty():
@@ -208,8 +212,10 @@ def start(arm, folder):
         "opcache.enable=1\nopcache.enable_cli=1\nopcache.validate_timestamps=0\n"
         "opcache.file_update_protection=0\nopcache.force_restart_timeout=0\nopcache.memory_consumption=128\nopcache.jit=tracing\n"
         "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
-        "realpath_cache_size=0\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
+        "realpath_cache_size=4M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
+    if os.environ.get("LARAVEL_CLASSIC_JIT") == "disable":
+        ini.write_text(ini.read_text().replace("opcache.jit=tracing","opcache.jit=disable").replace("opcache.jit_buffer_size=128M","opcache.jit_buffer_size=0"))
     if fpm_diagnostic and arm in ("tensekai-fpm","nginx-fpm"):
         with diagnostic_fpm(arm,folder,port,ini) as ready:
             yield ready
@@ -344,7 +350,8 @@ def db_snapshot():
                   "SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Com_reset_connection','Com_stmt_prepare','Com_stmt_execute','Com_stmt_close','Com_select','Com_set_option','Com_change_db','Com_rollback')")
         result.update({"global:"+name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())})
         return result
-    raw = cmd("docker","exec","saker-fixture-postgres","psql","-U","phrunner_ci","-d","postgres","-XAt","-v","ON_ERROR_STOP=1","-c",
+    time.sleep(1.1)  # pg_stat_database flush is asynchronous; outside timed window
+    raw = cmd("docker","exec","saker-fixture-postgres","psql","-p","15432","-U","phrunner_ci","-d","postgres","-XAt","-v","ON_ERROR_STOP=1","-c",
               "SELECT row_to_json(s) FROM (SELECT sessions,xact_commit,xact_rollback,tup_returned,tup_fetched,tup_inserted,tup_updated,tup_deleted FROM pg_stat_database WHERE datname='phrunner_ci') s")
     return json.loads(raw)
 
