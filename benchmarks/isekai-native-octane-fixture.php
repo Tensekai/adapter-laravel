@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Laravel\Octane\ApplicationFactory;
+use Laravel\Octane\Events\RequestTerminated;
+use Laravel\Octane\Events\WorkerErrorOccurred;
 use Laravel\Octane\Worker;
 use Laravel\Octane\RequestContext;
 use Laravel\Octane\OctaneServiceProvider;
@@ -40,6 +42,17 @@ require_once __DIR__.'/isekai-octane-client.php';
     }
     Lifecycle::materializeNeutralServices($app);
     $bootConnections = $app->resolved('db') ? $app->make('db')->getConnections() : [];
+    // Octane flushes its request sandbox before handle() returns. Clean up
+    // while its container still owns PDO, after Laravel's terminable middleware.
+    // The base app is still cleaned in finally as a defensive fallback.
+    $events = $app->make('events');
+    $events->listen(RequestTerminated::class, static function (RequestTerminated $event) use ($bootConnections): void {
+        Lifecycle::releaseDatabase($event->sandbox, $bootConnections);
+        $event->request->attributes->set('tensekai_fixture_database_released', true);
+    });
+    $events->listen(WorkerErrorOccurred::class, static function (WorkerErrorOccurred $event) use ($bootConnections): void {
+        Lifecycle::releaseDatabase($event->sandbox, $bootConnections);
+    });
     isekai_octane_boot_trace('worker ready '.$version);
     error_log('LARAVEL_ISEKAI_OCTANE_BOOT '.$version);
     return [$worker, $bootConnections];
@@ -57,6 +70,9 @@ phrunner_on_request(static function () use ($worker, $bootConnections): void {
         $worker->handle($request, $context);
         if (isset($context->data['error'])) {
             throw $context->data['error'];
+        }
+        if ($request->attributes->get('tensekai_fixture_database_released') !== true) {
+            throw new RuntimeException('Octane sandbox did not complete database cleanup');
         }
         [$status, $headers, $body] = $context->data['result']
             ?? throw new RuntimeException('Octane sent no response');
