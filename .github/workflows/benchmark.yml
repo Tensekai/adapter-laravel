@@ -1,7 +1,7 @@
-name: Historical probe 4MiB - PHP PGO and Rust PGO factorial
+name: Canonical Isekai historic 21k profile - reproducible runtime artifact
 on:
   push:
-    branches: [benchmark/historic-probe-pgo-ab-20261220]
+    branches: [benchmark/isekai-canonical-21k-artifact-20261220]
     paths: ['.github/workflows/benchmark.yml']
   workflow_dispatch:
 permissions:
@@ -474,6 +474,24 @@ jobs:
           { uname -a; lscpu; cc --version; rustc -Vv; sha256sum z2-results/*composer.lock; } > z2-results/host.txt
           export TENSHI_TEST_REALPATH=4M
           FRANKEN_APP="$RUNNER_TEMP/franken-app" CAIRO_APP="$RUNNER_TEMP/cairo-app" CAIRO_BINARY="$RUNNER_TEMP/cairo" TENSEKAI_PACKAGED_FIXTURE="$PWD/_adapter/benchmarks/packaged-laravel-fixture.php" python3 -u experiments/isekai-memory/compare-packaged.py z2-build "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/laravel-suite.json" z2-results/competitors
+      - name: Preserve qualified historic runtime and effective profile
+        run: |
+          set -euo pipefail
+          mkdir -p z2-results/canonical-runtime
+          install -m 0755 z2-build/combined/target/release/tensei-http-probe z2-results/canonical-runtime/tensei-http-probe
+          install -m 0755 z2-build/combined/php/bin/php z2-results/canonical-runtime/php
+          cp z2-results/combined-provenance.txt z2-results/canonical-runtime/
+          cp z2-results/competitors/summary.json z2-results/canonical-runtime/
+          git rev-parse HEAD > z2-results/canonical-runtime/core-source.txt
+          git -C _adapter rev-parse HEAD > z2-results/canonical-runtime/adapter-source.txt
+          cp z2-results/competitors/pair-0-combined/flags.json z2-results/canonical-runtime/flags.json
+          printf '%s\n' 'realpath_cache_size=4M' 'realpath_cache_ttl=120' > z2-results/canonical-runtime/cache-profile.ini
+          (cd z2-results/canonical-runtime && sha256sum * > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isekai-canonical-historic-runtime
+          path: z2-results/canonical-runtime
+          if-no-files-found: error
       - uses: actions/cache/save@v4
         if: always() && steps.cargo-downloads.outputs.cache-hit != 'true'
         with:
