@@ -51,7 +51,7 @@ all_cases = cases[:]
 if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PARITY") == "1":
     cases = [case for case in cases if case[1] in screen_paths]
 native = candidate.with_name("native-mysql-app")
-candidate_arms = ("isekai-native", "isekai-octane")
+candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") == "diagnostic" else ("isekai-native", "isekai-octane")
 workers = 4
 cpus = sorted(os.sched_getaffinity(0))
 assert len(cpus) >= workers, cpus
@@ -156,7 +156,7 @@ def start(arm, folder):
         "opcache.enable=1\nopcache.enable_cli=1\nopcache.validate_timestamps=0\n"
         "opcache.file_update_protection=0\nopcache.force_restart_timeout=0\nopcache.memory_consumption=128\nopcache.jit=tracing\n"
         "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
-        "realpath_cache_size=0\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
+        "realpath_cache_size=4M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
     process = None
     docker = arm in ("franken-octane", "franken-classic", "nginx-fpm")
@@ -282,7 +282,8 @@ def db_snapshot():
                   "SHOW GLOBAL STATUS WHERE Variable_name IN ('Connections','Com_reset_connection','Com_stmt_prepare','Com_stmt_execute','Com_stmt_close','Com_select','Com_set_option','Com_change_db','Com_rollback')")
         result.update({"global:"+name:int(value) for name,value in (line.split("\t") for line in raw.splitlines())})
         return result
-    raw = cmd("docker","exec","saker-fixture-postgres","psql","-U","phrunner_ci","-d","postgres","-XAt","-v","ON_ERROR_STOP=1","-c",
+    time.sleep(1.1)  # let PG stats flush outside timed load
+    raw = cmd("docker","exec","saker-fixture-postgres","psql","-p","15432","-U","phrunner_ci","-d","postgres","-XAt","-v","ON_ERROR_STOP=1","-c",
               "SELECT row_to_json(s) FROM (SELECT sessions,xact_commit,xact_rollback,tup_returned,tup_fetched,tup_inserted,tup_updated,tup_deleted FROM pg_stat_database WHERE datname='phrunner_ci') s")
     return json.loads(raw)
 
@@ -367,7 +368,9 @@ if mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
 if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
     arms = candidate_arms
-    cases = [case for case in cases if case[1] in screen_paths]
+    route = os.environ["LARAVEL_SQL_DIAGNOSTIC_ROUTE"]
+    cases = [case for case in cases if case[1] == route]
+    assert len(cases) == 1, route
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -411,6 +414,9 @@ for block,order in enumerate(orders):
             else:
                 assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
+        if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
+            assert "ISEKAI_PHASE_PROFILE phase=zend_epoch_restore" in log, log[-4000:]
+            assert "ISEKAI_SCHEDULER_PHASE" in log, log[-4000:]
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
         if arm == "tensekai-classic":
