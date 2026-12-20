@@ -1,6 +1,6 @@
 {
   "name": "tensekai/adapter-laravel",
-  "description": "Experimental Laravel integration for the Tensekai native callback runtime",
+  "description": "Laravel integration for the Tensekai Isekai runtime",
   "type": "library",
   "license": "MIT",
   "require": {
@@ -13,10 +13,10 @@
       "Tensekai\\Adapters\\Laravel\\": "src/"
     }
   },
-  "suggest": {
-    "laravel/octane": "Optional experimental sandbox lifecycle, with the Octane service provider registered."
-  },
   "scripts": {
     "test": "@php tests/fallback.php"
+  },
+  "suggest": {
+    "laravel/octane": "Optional upstream Octane 2.28.0 worker integration in qualified Isekai deployments"
   }
 }

@@ -1,209 +1,224 @@
 <?php
 declare(strict_types=1);
+
 namespace Tensekai\Adapters\Laravel;
 
-use Illuminate\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
-use Illuminate\Http\Request as LaravelRequest;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Facade;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Illuminate\Database\Eloquent\Model;
+use Symfony\Component\HttpFoundation\Request as FoundationRequest;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class Laravel
 {
-    /** Release all materialized PDOs without resolving lazy connections. */
-    public static function releaseDatabase(Application $app): void
+    /**
+     * One-call front-controller integration. The engine, not the adapter,
+     * must qualify the deployment and select the Isekai worker beforehand.
+     */
+    public static function serve(callable $factory): bool
     {
-        if (!$app->resolved('db')) return;
-        $failure = null;
-        foreach ($app->make('db')->getConnections() as $db) {
-            $write = $read = $direct = null;
-            try {
-                // Preserve Laravel's nested rollback events and callbacks.
-                while (($level = $db->transactionLevel()) > 0) {
-                    $db->rollBack();
-                    if ($db->transactionLevel() >= $level) {
-                        throw new \RuntimeException('Database rollback made no progress');
-                    }
-                }
-                // Raw getters deliberately do not instantiate lazy PDOs.
-                // Laravel 13 also has a separate direct connection.
-                $write = $db->getRawPdo();
-                $read = $db->getRawReadPdo();
-                $direct = method_exists($db, 'getRawDirectPdo') ? $db->getRawDirectPdo() : null;
-                if ($write instanceof \PDO && $write->inTransaction()) $write->rollBack();
-                if ($read instanceof \PDO && $read !== $write && $read->inTransaction()) $read->rollBack();
-                if ($direct instanceof \PDO && $direct !== $write && $direct !== $read && $direct->inTransaction()) $direct->rollBack();
-                $db->flushQueryLog();
-                $db->forgetRecordModificationState();
-            } catch (\Throwable $e) {
-                $failure ??= $e;
-            } finally {
-                // A failed cleanup on one connection must not prevent release
-                // of other connections. The native boundary recycles on error.
-                try { $db->disconnect(); }
-                catch (\Throwable $e) { $failure ??= $e; }
-                unset($write, $read, $direct);
+        if (getenv('TENSEKAI_RUNTIME_MODE', true) !== 'isekai') {
+            return false;
+        }
+        $hooks = ['tensekai_once', 'tensekai_request'];
+        if (PHP_SAPI === 'phrunner' && !function_exists($hooks[0])) {
+            // The consolidated embedded SAPI still exports the legacy names.
+            // Both must be internal and the administrator must select Isekai.
+            $hooks = ['phrunner_run_once', 'phrunner_on_request'];
+        }
+        foreach ($hooks as $hook) {
+            if (!function_exists($hook) || !(new \ReflectionFunction($hook))->isInternal()) {
+                return false;
             }
         }
-        if ($failure !== null) throw $failure;
-    }
+        [$once, $register] = $hooks;
 
-    /** Stateless routes only. Audit custom singletons; provide reset hook for mutable app state. */
-    public static function serve(callable $factory, bool $warm = false, ?callable $reset = null, bool $sandbox = false): bool
-    {
-        if ($sandbox) return LaravelSandbox::serve($factory,$reset);
-        $nativeWarm = $warm && Http::nativeWarm();
-        $boot = static function () use ($factory, $warm, $nativeWarm): Application|array {
+        [$app, $kernel, $state] = $once(static function () use ($factory): array {
             $app = $factory();
+            if (!$app instanceof Application) {
+                throw new \UnexpectedValueException('Expected a Laravel application from bootstrap');
+            }
             Application::setInstance($app);
             Facade::clearResolvedInstances();
             Facade::setFacadeApplication($app);
-            if ($warm) {
-                $app->instance('request', LaravelRequest::create('/'));
-                $app->make(Kernel::class)->bootstrap();
+            $kernel = Lifecycle::bootstrap($app, Request::create('http://localhost/'));
+            Lifecycle::materializeNeutralServices($app);
+            return [$app, $kernel, self::captureNeutralState($app)];
+        });
+
+        $register(static function () use ($app, $kernel, $state): void {
+            self::handle($app, $kernel, $state);
+        }, true);
+        return true;
+    }
+
+    private static function handle(Application $app, Kernel $kernel, array $state): void
+    {
+        // The gateway supplies the request through the native SAPI. Do not
+        // read deployment configuration or decode request parameters again.
+        $request = Request::capture();
+        if (str_starts_with(strtolower((string) $request->headers->get('Content-Type')), 'multipart/')
+            || session_status() === PHP_SESSION_ACTIVE || headers_sent()) {
+            throw new \RuntimeException('Request requires the Classic lifecycle');
+        }
+
+        $initialHeaders = headers_list();
+        $level = ob_get_level();
+        ob_start();
+        try {
+            [$response] = Lifecycle::dispatch($kernel, $request);
+            if ($response instanceof StreamedResponse || $response instanceof BinaryFileResponse
+                || $request->hasSession() || session_status() === PHP_SESSION_ACTIVE) {
+                throw new \RuntimeException('Response requires the Classic lifecycle');
             }
-            if ($nativeWarm) {
-                // Carbon uses constant-expression defaults. Materialize its
-                // real Zend static table before the native baseline, without
-                // constructing a date, touching the clock or running a route.
-                foreach ([\Carbon\Carbon::class, \Carbon\CarbonImmutable::class, \Illuminate\Support\Carbon::class] as $dateClass) {
-                    (new \ReflectionClass($dateClass))->getStaticProperties();
-                }
-                // JsonResponse can inherit an OPcache immutable class entry
-                // with lazy runtime statics and unresolved constant flags.
-                // Materialize only known neutral class metadata before snapshot.
-                foreach ([\Symfony\Component\HttpFoundation\JsonResponse::class, \Illuminate\Http\JsonResponse::class] as $responseClass) {
-                    (new \ReflectionClass($responseClass))->getStaticProperties();
-                }
-                // Materialize the ordinary auth/view manager graph before
-                // snapshot. Their service-provider closures form cycles if
-                // the entire graph is first created and dropped per request.
-                // No guard, user, view render or database query is resolved.
-                foreach (['auth','view'] as $service) {
-                    if ($app->bound($service)) $app->make($service);
-                }
-                // Capture only neutral container registries in this owning world.
-                $baseline = (static function (Application $app): array {
-                    return [
-                        'resolved'=>$app->resolved, 'bindings'=>$app->bindings,
-                        'instances'=>$app->instances, 'scopedInstances'=>$app->scopedInstances,
-                        'aliases'=>$app->aliases, 'abstractAliases'=>$app->abstractAliases,
-                        'methodBindings'=>$app->methodBindings, 'extenders'=>$app->extenders,
-                        'tags'=>$app->tags, 'buildStack'=>$app->buildStack, 'with'=>$app->with,
-                        'contextual'=>$app->contextual, 'contextualAttributes'=>$app->contextualAttributes,
-                        'reboundCallbacks'=>$app->reboundCallbacks,
-                        'globalBeforeResolvingCallbacks'=>$app->globalBeforeResolvingCallbacks,
-                        'globalResolvingCallbacks'=>$app->globalResolvingCallbacks,
-                        'globalAfterResolvingCallbacks'=>$app->globalAfterResolvingCallbacks,
-                        'beforeResolvingCallbacks'=>$app->beforeResolvingCallbacks,
-                        'resolvingCallbacks'=>$app->resolvingCallbacks,
-                        'afterResolvingCallbacks'=>$app->afterResolvingCallbacks,
-                        'afterResolvingAttributeCallbacks'=>$app->afterResolvingAttributeCallbacks,
-                        'environmentResolver'=>$app->environmentResolver,
-                        'checkedForAttributeBindings'=>$app->checkedForAttributeBindings,
-                        'checkedForSingletonOrScopedAttributes'=>$app->checkedForSingletonOrScopedAttributes,
-                    ];
-                })->bindTo(null, \Illuminate\Container\Container::class)($app);
-                $applicationBaseline = (static function (Application $app): array {
-                    return [
-                        'serviceProviders'=>$app->serviceProviders,
-                        'loadedProviders'=>$app->loadedProviders,
-                        'deferredServices'=>$app->deferredServices,
-                        'registeredCallbacks'=>$app->registeredCallbacks,
-                        'bootingCallbacks'=>$app->bootingCallbacks,
-                        'bootedCallbacks'=>$app->bootedCallbacks,
-                        'terminatingCallbacks'=>$app->terminatingCallbacks,
-                    ];
-                })->bindTo(null, Application::class)($app);
-                // Rebinding the neutral Request can itself replace its
-                // resolvers with closures. Preserve their actual initial values.
-                $requestBaseline = (static function (LaravelRequest $request): array {
-                    return [$request->userResolver, $request->routeResolver];
-                })->bindTo(null, LaravelRequest::class)($baseline['instances']['request']);
-                // Macro registrations and the HTTP foundation's static
-                // request configuration belong to the neutral bootstrap.
-                $requestStatics = (static function (): array {
-                    return [
-                        'macros'=>LaravelRequest::$macros,
-                        'formats'=>LaravelRequest::$formats,
-                        'trustedProxies'=>LaravelRequest::$trustedProxies,
-                        'trustedHostPatterns'=>LaravelRequest::$trustedHostPatterns,
-                        'trustedHosts'=>LaravelRequest::$trustedHosts,
-                        'httpMethodParameterOverride'=>LaravelRequest::$httpMethodParameterOverride,
-                        'allowedHttpMethodOverride'=>LaravelRequest::$allowedHttpMethodOverride,
-                        'requestFactory'=>LaravelRequest::$requestFactory,
-                    ];
-                })->bindTo(null, LaravelRequest::class)();
-                $baseStatics = (static function (): array {
-                    return [
-                        'trustedHeaderSet'=>Request::$trustedHeaderSet,
-                        'trustedHostsLiterals'=>Request::$trustedHostsLiterals,
-                        'trustedHostsRegexps'=>Request::$trustedHostsRegexps,
-                        'writingBags'=>Request::$writingBags,
-                    ];
-                })->bindTo(null, Request::class)();
-                return [$app, $baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics];
+            $response->prepare($request);
+            $body = $response->getContent();
+            if (!is_string($body) || ob_get_level() !== $level + 1
+                || ob_get_length() !== 0 || headers_list() !== $initialHeaders || headers_sent()) {
+                throw new \RuntimeException('Only buffered Laravel responses are supported');
             }
-            return $app;
-        };
-        return Http::register($boot, static function (Application|array $resident, Request $request) use ($warm, $reset, $nativeWarm): Response {
-            if ($nativeWarm) [$app, $baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics] = $resident;
-            else $app = $resident;
-            $kernel = $app->make(Kernel::class);
-            $request = LaravelRequest::createFromBase($request);
+        } finally {
             try {
-                $response = $kernel->handle($request);
-                $kernel->terminate($request, $response);
-                if ($request->hasSession()) throw new \RuntimeException('Stateful Laravel session requires classic PHP');
-                return $response;
-            } finally {
                 try {
-                    if ($reset !== null) $reset($app);
-                    self::releaseDatabase($app);
-                    if ($app->resolved('auth')) $app->make('auth')->forgetGuards();
-                    if ($app->resolved('cookie')) $app->make('cookie')->flushQueuedCookies();
-                    $app->forgetScopedInstances();
-                    if ($app->resolved('router')) {
-                        $router = $app->make('router');
-                        if ($route = $router->current()) {
-                            $route->flushController();
-                            foreach (array_keys($route->parameters()) as $p) $route->forgetParameter($p);
-                        }
-                        // Version-specific Laravel 13 lifecycle cleanup; guarded by fixture CI.
-                        (function () { $this->currentRequest = null; $this->current = null; })->call($router);
-                    }
-                    $app->forgetInstance('route');
-                    $app->instance('request', $nativeWarm ? $baseline['instances']['request'] : LaravelRequest::create('/'));
-                    if (class_exists(\Illuminate\Support\Once::class, false)) \Illuminate\Support\Once::flush();
-                    if ($nativeWarm) {
-                        // Restore known Laravel registries after lifecycle and DB
-                        // cleanup. Native nested object and global guards remain.
-                        (static function (Application $app, array $baseline): void {
-                            foreach ($baseline as $name => $value) $app->{$name} = $value;
-                        })->bindTo(null, \Illuminate\Container\Container::class)($app, $baseline);
-                        (static function (Application $app, array $baseline): void {
-                            foreach ($baseline as $name => $value) $app->{$name} = $value;
-                        })->bindTo(null, Application::class)($app, $applicationBaseline);
-                        (static function (LaravelRequest $request, array $baseline): void {
-                            [$request->userResolver, $request->routeResolver] = $baseline;
-                        })->bindTo(null, LaravelRequest::class)($baseline['instances']['request'], $requestBaseline);
-                        (static function (array $baseline): void {
-                            foreach ($baseline as $name => $value) LaravelRequest::${$name} = $value;
-                        })->bindTo(null, LaravelRequest::class)($requestStatics);
-                        (static function (array $baseline): void {
-                            foreach ($baseline as $name => $value) Request::${$name} = $value;
-                        })->bindTo(null, Request::class)($baseStatics);
-                    }
-                    if (!$warm) $app->flush();
+                    Lifecycle::releaseDatabase($app, $state[6]);
                 } finally {
-                    Facade::clearResolvedInstances();
-                    if (!$warm) {
-                        Facade::setFacadeApplication(null);
-                        Application::setInstance(null);
+                    try { self::restoreNeutralState($app, $state); }
+                    finally { Facade::clearResolvedInstances(); }
+                }
+                if (isset($body) && (ob_get_level() !== $level + 1 || ob_get_length() !== 0
+                    || headers_list() !== $initialHeaders || headers_sent())) {
+                    throw new \RuntimeException('Unexpected output during Laravel cleanup');
+                }
+            } finally {
+                while (ob_get_level() > $level) {
+                    if (!ob_end_clean()) {
+                        throw new \RuntimeException('Non-removable Laravel output buffer');
                     }
                 }
             }
-        }, $warm);
+        }
+        // Never fall back to Classic once a callback has begun. The engine
+        // owns verification, rollback and retirement of a failed worker.
+        $response->sendHeaders();
+        echo $body;
+    }
+
+    /** Retain only the framework registries from the neutral boot, never a live request. */
+    /** @internal Shared with the experimental native Octane lifecycle. */
+    public static function captureNeutralState(Application $app): array
+    {
+        // Capture only neutral container registries in this owning world.
+        $baseline = (static function (Application $app): array {
+            return [
+                'resolved'=>$app->resolved, 'bindings'=>$app->bindings,
+                'instances'=>$app->instances, 'scopedInstances'=>$app->scopedInstances,
+                'aliases'=>$app->aliases, 'abstractAliases'=>$app->abstractAliases,
+                'methodBindings'=>$app->methodBindings, 'extenders'=>$app->extenders,
+                'tags'=>$app->tags, 'buildStack'=>$app->buildStack, 'with'=>$app->with,
+                'contextual'=>$app->contextual, 'contextualAttributes'=>$app->contextualAttributes,
+                'reboundCallbacks'=>$app->reboundCallbacks,
+                'globalBeforeResolvingCallbacks'=>$app->globalBeforeResolvingCallbacks,
+                'globalResolvingCallbacks'=>$app->globalResolvingCallbacks,
+                'globalAfterResolvingCallbacks'=>$app->globalAfterResolvingCallbacks,
+                'beforeResolvingCallbacks'=>$app->beforeResolvingCallbacks,
+                'resolvingCallbacks'=>$app->resolvingCallbacks,
+                'afterResolvingCallbacks'=>$app->afterResolvingCallbacks,
+                'afterResolvingAttributeCallbacks'=>$app->afterResolvingAttributeCallbacks,
+                'environmentResolver'=>$app->environmentResolver,
+                'checkedForAttributeBindings'=>$app->checkedForAttributeBindings,
+                'checkedForSingletonOrScopedAttributes'=>$app->checkedForSingletonOrScopedAttributes,
+            ];
+        })->bindTo(null, \Illuminate\Container\Container::class)($app);
+        $applicationBaseline = (static function (Application $app): array {
+            return [
+                'serviceProviders'=>$app->serviceProviders,
+                'loadedProviders'=>$app->loadedProviders,
+                'deferredServices'=>$app->deferredServices,
+                'registeredCallbacks'=>$app->registeredCallbacks,
+                'bootingCallbacks'=>$app->bootingCallbacks,
+                'bootedCallbacks'=>$app->bootedCallbacks,
+                'terminatingCallbacks'=>$app->terminatingCallbacks,
+            ];
+        })->bindTo(null, Application::class)($app);
+        // Rebinding the neutral Request can itself replace its
+        // resolvers with closures. Preserve their actual initial values.
+        $requestBaseline = (static function (Request $request): array {
+            return [$request->userResolver, $request->routeResolver];
+        })->bindTo(null, Request::class)($baseline['instances']['request']);
+        // Macro registrations and the HTTP foundation's static
+        // request configuration belong to the neutral bootstrap.
+        $requestStatics = (static function (): array {
+            return [
+                'macros'=>Request::$macros,
+                'formats'=>Request::$formats,
+                'trustedProxies'=>Request::$trustedProxies,
+                'trustedHostPatterns'=>Request::$trustedHostPatterns,
+                'trustedHosts'=>Request::$trustedHosts,
+                'httpMethodParameterOverride'=>Request::$httpMethodParameterOverride,
+                'allowedHttpMethodOverride'=>Request::$allowedHttpMethodOverride,
+                'requestFactory'=>Request::$requestFactory,
+            ];
+        })->bindTo(null, Request::class)();
+        $baseStatics = (static function (): array {
+            return [
+                'trustedHeaderSet'=>FoundationRequest::$trustedHeaderSet,
+                'trustedHostsLiterals'=>FoundationRequest::$trustedHostsLiterals,
+                'trustedHostsRegexps'=>FoundationRequest::$trustedHostsRegexps,
+                'writingBags'=>FoundationRequest::$writingBags,
+            ];
+        })->bindTo(null, FoundationRequest::class)();
+        // These registries can be populated lazily by Eloquent model boot.
+        // Keep the provider-installed baseline and discard request additions.
+        $modelBaseline = (static function (): array {
+            return [Model::$booting, Model::$booted, Model::$bootedCallbacks,
+                Model::$traitInitializers, Model::$globalScopes, Model::$ignoreOnTouch];
+        })->bindTo(null, Model::class)();
+        $bootConnections = $app->resolved('db') ? $app->make('db')->getConnections() : [];
+        return [$baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics, $modelBaseline, $bootConnections];
+    }
+
+    /** @internal Shared with the experimental native Octane lifecycle. */
+    public static function restoreNeutralState(Application $app, array $state): void
+    {
+        [$baseline, $applicationBaseline, $requestBaseline, $requestStatics, $baseStatics, $modelBaseline] = $state;
+        if ($app->resolved('auth')) $app->make('auth')->forgetGuards();
+        if ($app->resolved('cookie')) $app->make('cookie')->flushQueuedCookies();
+        $app->forgetScopedInstances();
+        if ($app->resolved('router')) {
+            $router = $app->make('router');
+            if ($route = $router->current()) {
+                $route->flushController();
+                foreach (array_keys($route->parameters()) as $p) $route->forgetParameter($p);
+            }
+            // Version-specific Laravel 13 lifecycle cleanup; guarded by fixture CI.
+            (function () { $this->currentRequest = null; $this->current = null; })->call($router);
+        }
+        $app->forgetInstance('route');
+        $app->instance('request', $baseline['instances']['request']);
+        if (class_exists(\Illuminate\Support\Once::class, false)) \Illuminate\Support\Once::flush();
+        // Restore known Laravel registries after lifecycle and DB
+        // cleanup. Native nested object and global guards remain.
+        (static function (Application $app, array $baseline): void {
+            foreach ($baseline as $name => $value) $app->{$name} = $value;
+        })->bindTo(null, \Illuminate\Container\Container::class)($app, $baseline);
+        (static function (Application $app, array $baseline): void {
+            foreach ($baseline as $name => $value) $app->{$name} = $value;
+        })->bindTo(null, Application::class)($app, $applicationBaseline);
+        (static function (Request $request, array $baseline): void {
+            [$request->userResolver, $request->routeResolver] = $baseline;
+        })->bindTo(null, Request::class)($baseline['instances']['request'], $requestBaseline);
+        (static function (array $baseline): void {
+            foreach ($baseline as $name => $value) Request::${$name} = $value;
+        })->bindTo(null, Request::class)($requestStatics);
+        (static function (array $baseline): void {
+            foreach ($baseline as $name => $value) FoundationRequest::${$name} = $value;
+        })->bindTo(null, FoundationRequest::class)($baseStatics);
+        (static function (array $baseline): void {
+            [Model::$booting, Model::$booted, Model::$bootedCallbacks, Model::$traitInitializers,
+                Model::$globalScopes, Model::$ignoreOnTouch] = $baseline;
+        })->bindTo(null, Model::class)($modelBaseline);
     }
 }
