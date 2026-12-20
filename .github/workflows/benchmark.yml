@@ -1,7 +1,7 @@
-name: Laravel packaged adapter benchmark
+name: Historical winning probe replay and realpath ownership pair
 on:
   push:
-    branches: [integration/madosho-isekai]
+    branches: [benchmark/historical-probe-realpath-20261220]
     paths: ['.github/workflows/benchmark.yml']
   workflow_dispatch:
 permissions:
@@ -12,7 +12,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screening:
-    name: Original vs package vs worker references
+    name: Historic probe (${{ matrix.cache }})
+    strategy:
+      fail-fast: false
+      matrix:
+        cache: [baseline, paired]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -72,6 +76,34 @@ jobs:
           key: tensei-composer-downloads-v1-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             tensei-composer-downloads-v1-${{ runner.os }}-
+      - name: Add only generation-local realpath ownership to the historical probe
+        if: matrix.cache == 'paired'
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('experiments/isekai-memory/probe.c')
+          s=p.read_text()
+          for marker in ('    CHECK(!EG(current_execute_data)&&!EG(exception),"idle capture");',
+                         '    CHECK(tensei_pcre_quiesce(&pcre_cache),"PCRE idle/cache boundary");'):
+              assert s.count(marker)==1,marker
+              s=s.replace(marker,marker+'\n    if(realpath_cache_size()!=0)realpath_cache_clean();\n    CHECK(realpath_cache_size()==0,"realpath cache ownership");')
+          s=s.replace('#include "zend_alloc.h"','#include "zend_alloc.h"\n#include "zend_virtual_cwd.h"')
+          p.write_text(s)
+          for name in ('laravel-client.py','laravel-reference-client.py'):
+              p=Path('experiments/isekai-memory')/name
+              s=p.read_text()
+              assert 'realpath_cache_size=0' in s
+              lines=s.splitlines(True)
+              changed=0
+              for i,line in enumerate(lines):
+                  if 'realpath_cache_size=0' in line and 'write_text' in line:
+                      indent=line[:len(line)-len(line.lstrip())]
+                      lines[i]+=indent+"ini.write_text(ini.read_text().replace('realpath_cache_size=0','realpath_cache_size='+os.environ.get('TENSHI_TEST_REALPATH','0')))\n"
+                      changed+=1
+              assert changed==1,name
+              p.write_text(''.join(lines))
+          PYCODE
+          git diff --check
       - name: Validate driver
         run: |
           python3 -m py_compile experiments/isekai-memory/z2-suite.py experiments/isekai-memory/z27-lto.py experiments/isekai-memory/z27-holdout.py experiments/isekai-memory/z27-holdout-client.py experiments/isekai-memory/z25-adaptive-patch.py experiments/isekai-memory/z25-adaptive.py experiments/isekai-memory/z25-mixed-client.py experiments/isekai-memory/window_metrics.py experiments/isekai-memory/z26-prewarm.py experiments/isekai-memory/z26-prewarm-patch.py experiments/isekai-memory/z29-laravel.py experiments/isekai-memory/laravel-client.py experiments/isekai-memory/z29-laravel-f1.py
@@ -441,7 +473,16 @@ jobs:
           set -euo pipefail
           ulimit -c 0
           { uname -a; lscpu; cc --version; rustc -Vv; sha256sum z2-results/*composer.lock; } > z2-results/host.txt
+          if [[ "${{ matrix.cache }}" == baseline ]]; then
           FRANKEN_APP="$RUNNER_TEMP/franken-app" CAIRO_APP="$RUNNER_TEMP/cairo-app" CAIRO_BINARY="$RUNNER_TEMP/cairo" TENSEKAI_PACKAGED_FIXTURE="$PWD/_adapter/benchmarks/packaged-laravel-fixture.php" python3 -u experiments/isekai-memory/compare-packaged.py z2-build "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/laravel-suite.json" z2-results/competitors
+          else
+            result=0
+            for cache in 0 4M; do
+              export TENSHI_TEST_REALPATH="$cache"
+          FRANKEN_APP="$RUNNER_TEMP/franken-app" CAIRO_APP="$RUNNER_TEMP/cairo-app" CAIRO_BINARY="$RUNNER_TEMP/cairo" TENSEKAI_PACKAGED_FIXTURE="$PWD/_adapter/benchmarks/packaged-laravel-fixture.php" python3 -u experiments/isekai-memory/compare-packaged.py z2-build "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/laravel-suite.json" "z2-results/competitors-$cache" || result=1
+            done
+            exit "$result"
+          fi
       - uses: actions/cache/save@v4
         if: always() && steps.cargo-downloads.outputs.cache-hit != 'true'
         with:
@@ -458,5 +499,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-package-benchmark
+          name: laravel-package-benchmark-${{ matrix.cache }}
           path: z2-results
