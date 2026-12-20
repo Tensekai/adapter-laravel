@@ -57,6 +57,9 @@ require_once __DIR__.'/isekai-octane-client.php';
     });
     isekai_octane_boot_trace('worker ready '.$version);
     error_log('LARAVEL_ISEKAI_OCTANE_BOOT '.$version);
+    // Octane FlushLogContext resolves the default logger even for no-log
+    // requests. Resolve it before snapshot, without emitting any log record.
+    if ($app->resolved('log')) $app->make('log')->driver();
     $neutral = Laravel::captureNeutralState($app);
     $wiring = OctaneNeutralState::capture($app);
     return [$worker, $bootConnections, $neutral, $wiring];

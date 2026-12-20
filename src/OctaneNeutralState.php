@@ -40,15 +40,25 @@ final class OctaneNeutralState
         foreach ([
             'router'=>['container'], 'db'=>['app'], 'cache'=>['app'],
             'auth'=>['app'], 'gate'=>['container'], 'broadcast'=>['app'],
-            'filesystem'=>['app'], 'log'=>['app'], 'mail.manager'=>['app'],
+            'filesystem'=>['app'], 'log'=>['app','channels'], 'mail.manager'=>['app'],
             'notification'=>['app','container'], 'queue'=>['app'],
             'session'=>['container','app'], 'validator'=>['container'],
-            'view'=>['container'], 'pipeline'=>['container'], 'url'=>['request'],
+            'view'=>['container','shared'], 'pipeline'=>['container'], 'url'=>['request'],
         ] as $binding => $properties) {
             if ($app->resolved($binding)) {
                 $service = $app->make($binding);
                 if (is_object($service)) $capture($service, $properties);
             }
+        }
+        // FlushSessionState -> regenerateToken uses Arr::set by reference.
+        // Only the concrete, neutral Store's ordinary attributes slot is
+        // normalized after the full upstream flush; do not accept session data.
+        if ($app->resolved('session.store')) {
+            $store = $app->make('session.store');
+            if ($store::class !== \Illuminate\Session\Store::class || $store->isStarted()) {
+                throw new \LogicException('Octane persistent session store requires separate qualification');
+            }
+            $capture($store, ['attributes']);
         }
         if ($app->resolved(Kernel::class)) $capture($app->make(Kernel::class), ['app']);
         if ($app->resolved('router')) {
@@ -69,6 +79,16 @@ final class OctaneNeutralState
         foreach ($state as [$target, $name, $value]) {
             $property = new ReflectionProperty($target, $name);
             $object = is_object($target) ? $target : null;
+            if ($object instanceof \Illuminate\Session\Store && $name === 'attributes') {
+                if ($object->isStarted()) throw new \LogicException('Stateful session requires Classic');
+                // Rebind, do not assign through the transient reference made
+                // by Arr::set. Native guards still reject escaping aliases.
+                (function (array $baseline): void {
+                    unset($this->attributes);
+                    $this->attributes = $baseline;
+                })->call($object, $value);
+                continue;
+            }
             if ($property->getValue($object) !== $value) {
                 $property->setValue($object, $value);
             }
