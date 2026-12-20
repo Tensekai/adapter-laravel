@@ -165,7 +165,7 @@ def start(arm, folder, cache_mib=4, ready_batch=False):
     ini.write_text(
         "opcache.enable=1\nopcache.enable_cli=1\nopcache.validate_timestamps=0\n"
         "opcache.file_update_protection=0\nopcache.force_restart_timeout=0\nopcache.memory_consumption=128\nopcache.jit=tracing\n"
-        "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
+        "opcache.jit_buffer_size=64M\nmax_execution_time=0\nmax_input_time=-1\n"
         f"realpath_cache_size={cache_mib}M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
     process = None
@@ -214,6 +214,7 @@ def start(arm, folder, cache_mib=4, ready_batch=False):
                     TENSEI_SCAN_VEC="128", TENSEI_NATIVE_PREFIX="all", TENSEI_MAP_COPY="block256",
                     TENSEI_NEUTRAL_BOOT="1", TENSEI_LARAVEL_NEUTRAL_SERVICES="1", SAKER_FIXTURE_LOCAL_APP="0",
                     SAKER_COMPARE_OCTANE="0", SAKER_ISEKAI_OCTANE="0")
+                if os.environ.get("PROBE_DIAGNOSTIC")=="1" and os.environ.get("TENSEI_PROBE_TRAIN")!="1":settings.update(TENSEI_DETAIL="1",TENSEI_SCAN_DETAIL="1")
                 args=[os.environ["PROBE_BIN"],str(port),str(ini),str(workers)]
                 cwd=native
             elif arm == "cairo-world":
@@ -238,6 +239,7 @@ def start(arm, folder, cache_mib=4, ready_batch=False):
                 settings = dict(manifests[arm], **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
                 app_root = native if arm == "isekai-native" else candidate
                 settings.update(SAKER_FIXTURE_LOCAL_APP="0", SAKER_ISEKAI_READY_BATCH="1" if ready_batch else "0")
+                if probe_pair and os.environ.get("PROBE_DIAGNOSTIC")=="1":settings["SAKER_ISEKAI_PHASE_PROFILE"]="1"
                 if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1" or os.environ.get("LARAVEL_PAIR_PHASE") == "1":
                     settings.update(SAKER_ISEKAI_PHASE_PROFILE="1")
                 cfg = folder/"server.toml"
@@ -309,7 +311,9 @@ def load(port, pid, c, case, seconds, log, measured):
     method,path,want=case
     db_before=db_snapshot() if measured else None
     before=measure_service(pid) if measured else None
-    if os.environ.get("LARAVEL_SQL_DRAIN_LOAD") == "1":
+    if os.environ.get("TENSEKAI_NATIVE_LOAD"):
+        raw=cmd("taskset","-c",client,os.environ["TENSEKAI_NATIVE_LOAD"],str(port),str(c),str(seconds),method,path,want,timeout=seconds+35)
+    elif os.environ.get("LARAVEL_SQL_DRAIN_LOAD") == "1":
         client_script = pathlib.Path(__file__).with_name("drained-http-load.py")
         raw=cmd("taskset","-c",client,sys.executable,str(client_script),str(port),str(c),str(seconds),
                 method,path,want,timeout=seconds+35)
@@ -440,7 +444,7 @@ for block,order in enumerate(orders):
             epochs=[int(n) for n in re.findall(r"TENSEI_EPOCH_PROFILE K=128[^\n]*\brearms=(\d+)",log)]
             assert len(epochs)==workers and sum(epochs)>0,epochs
             for line in log.splitlines():
-                if "TENSEI_TRACKED_PROFILE" in line or "TENSEI_EPOCH_PROFILE" in line:
+                if "TENSEI_TRACKED_PROFILE" in line or "TENSEI_EPOCH_PROFILE" in line or (os.environ.get("PROBE_DIAGNOSTIC")=="1" and "TENSEI_" in line and ("DETAIL" in line or "PROFILE" in line)):
                     print("PROBE_RESET_EVIDENCE",line,flush=True)
         if arm in candidate_arms:
             if engine == "postgres":
@@ -458,6 +462,10 @@ for block,order in enumerate(orders):
             else:
                 assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
+            if probe_pair and os.environ.get("PROBE_DIAGNOSTIC")=="1":
+                assert "ISEKAI_PHASE_PROFILE phase=zend_epoch_restore" in log,log[-4000:]
+                for line in log.splitlines():
+                    if "ISEKAI_PHASE_PROFILE" in line or "ISEKAI_SCHEDULER_PHASE" in line:print("PROBE_MAIN_PHASE",line,flush=True)
         if pair_profile=="scheduler-pair":
             assert ("ISEKAI_READY_BATCH owner=" in log)==ready_batch,log[-4000:]
         if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1" or os.environ.get("LARAVEL_PAIR_PHASE") == "1":

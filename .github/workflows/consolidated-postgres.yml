@@ -1,7 +1,7 @@
-name: Laravel historical direct probe versus packaged Isekai
+name: Isekai probe vs qualified main - matched native load and phase attribution
 on:
   push:
-    branches: [benchmark/ise-historical-probe-pair-20261220]
+    branches: [benchmark/ise-probe-qualified-pair-20261220]
     paths: [benchmarks/consolidated-postgres-core.json, .github/workflows/consolidated-postgres.yml, benchmarks/main-sql.py]
 permissions:
   contents: read
@@ -15,7 +15,12 @@ jobs:
           - engine: mysql
             mode: isekai
             profile: probe-pair
-    name: ${{ matrix.engine }} (${{ matrix.profile }})
+            diagnostic: "0"
+          - engine: mysql
+            mode: isekai
+            profile: probe-pair
+            diagnostic: "1"
+    name: ${{ matrix.engine }} (diagnostic ${{ matrix.diagnostic }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -25,6 +30,7 @@ jobs:
       LARAVEL_SQL_PROFILE: ${{ matrix.profile }}
       LARAVEL_SQL_REFERENCE_ONLY: '0'
       LARAVEL_SQL_DRAIN_LOAD: '1'
+      PROBE_DIAGNOSTIC: ${{ matrix.diagnostic }}
       PHP_INI_SCAN_DIR: ''
       SAKER_FIXTURE_DB_ENGINE: ${{ matrix.engine }}
       LARAVEL_SQL_CAIRO_CLASSIC: '1'
@@ -44,18 +50,8 @@ jobs:
           CORE_SHA="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].sha' <<<"$manifest")"
           CORE_RUN_ID="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].run_id' <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          if [ "$LARAVEL_SQL_PROFILE" = scheduler-pair ]; then
-            test "$CORE_SHA" = "577b41decabb83374a555f0b72ef4c4b7c073e81"
-            test "$CORE_RUN_ID" = "50567622459"
-            for attempt in $(seq 1 90); do
-              state="$(gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" --jq .status)"
-              [ "$state" != completed ] || break
-              sleep 30
-            done
-          else
-            test "$CORE_SHA" = "83a19aedc9d7e1841918aebb03a55c89b720be79"
-            test "$CORE_RUN_ID" = "50562991635"
-          fi
+          test "$CORE_SHA" = "9c61e7e1b32c0b7d26f1bca0201b070de6220e7e"
+          test "$CORE_RUN_ID" = "50580398123"
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
             jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
           printf 'sha=%s\nrun_id=%s\n' "$CORE_SHA" "$CORE_RUN_ID" >> "$GITHUB_OUTPUT"
@@ -260,6 +256,23 @@ jobs:
           "$pc" --configure-options > results/php-config.txt
           printf 'PHP_CONFIG=%s\nPROBE_PHP=%s\n' "$pc" "$php" >> "$GITHUB_ENV"
           printf 'sdk_run=50562991635\nsdk_archive_sha256=%s\n' "$expected" > results/build-provenance.txt
+      - name: Compile native checked client and protect realpath ownership in direct probe
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y libcurl4-openssl-dev
+          cc -O2 -Wall -Wextra -Werror -pthread _adapter/benchmarks/drained-http-load.c $(pkg-config --cflags --libs libcurl) -o "$RUNNER_TEMP/tensekai-native-load"
+          echo "TENSEKAI_NATIVE_LOAD=$RUNNER_TEMP/tensekai-native-load" >> "$GITHUB_ENV"
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p=Path('experiments/isekai-memory/probe.c')
+          s=p.read_text()
+          for marker in ('    CHECK(!EG(current_execute_data)&&!EG(exception),"idle capture");',
+                         '    CHECK(tensei_pcre_quiesce(&pcre_cache),"PCRE idle/cache boundary");'):
+              assert s.count(marker)==1,marker
+              s=s.replace(marker,marker+'\n    if(realpath_cache_size()!=0)realpath_cache_clean();\n    CHECK(realpath_cache_size()==0,"realpath cache ownership");')
+          s=s.replace('#include "zend_alloc.h"','#include "zend_alloc.h"\n#include "zend_virtual_cwd.h"')
+          p.write_text(s)
+          PYCODE
       - name: Prepare and link standalone MySQL transport
         run: |
           set -euo pipefail
@@ -302,6 +315,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-main-${{ matrix.engine }}-${{ matrix.profile }}
+          name: laravel-main-probe-${{ matrix.diagnostic }}
           path: results
 
