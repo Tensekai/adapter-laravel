@@ -2,7 +2,7 @@ name: Isekai probe vs qualified main - matched native load and phase attribution
 on:
   push:
     branches: [benchmark/ise-probe-qualified-pair-20261220]
-    paths: [benchmarks/consolidated-postgres-core.json, .github/workflows/consolidated-postgres.yml, benchmarks/main-sql.py]
+    paths: [benchmarks/consolidated-postgres-core.json, .github/workflows/consolidated-postgres.yml, benchmarks/main-sql.py, benchmarks/packaged-laravel-mysql-fixture.php]
 permissions:
   contents: read
   actions: read
@@ -315,7 +315,10 @@ jobs:
         run: |
           set -euo pipefail
           ulimit -c 0
-          python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare
+          if ! python3 -u _adapter/benchmarks/main-sql.py runtime/tensekai "$RUNNER_TEMP/candidate-mysql-app" "$RUNNER_TEMP/franken-mysql-app" "$RUNNER_TEMP/cairo-mysql-app" "$RUNNER_TEMP/cairo" results/compare; then
+            for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 40 "$f"; done
+            exit 1
+          fi
       - if: always()
         run: docker rm -f saker-fixture-mysql saker-fixture-postgres || true
       - uses: actions/upload-artifact@v4
