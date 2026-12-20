@@ -208,7 +208,7 @@ def diagnostic_fpm(arm, folder, port, ini):
             sp.run(["docker","rm","-f",name],capture_output=True,timeout=30)
 
 @contextlib.contextmanager
-def start(arm, folder, cache_mib=4, pooled=False):
+def start(arm, folder, cache_mib=4, pooled=False, variant=""):
     assert cache_mib in (4,8)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -277,7 +277,11 @@ def start(arm, folder, cache_mib=4, pooled=False):
                 args = [str(cairo_bin), "serve", str(cwd/"public/index.php"),
                         "--listen", f"127.0.0.1:{port}", "--threads", str(workers), "--php-ini", str(ini)]
             elif arm == "tensekai-classic":
-                if pooled:settings.update(pool)
+                if pooled:
+                    settings.update(pool)
+                    if variant=="physical-detached":settings["PHRUNNER_NATIVE_MYSQL_SYNC_RESET"]="0"
+                    if variant=="physical-async-read":settings["PHRUNNER_NATIVE_MYSQL_POLL_READ"]="0"
+                    if os.environ.get("LARAVEL_MYSQL_PATH_PROFILE")=="1":settings["PHRUNNER_PROXY_PROFILE"]="1"
                 cwd = classic_app
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
@@ -428,6 +432,9 @@ paired=os.environ.get("LARAVEL_CLASSIC_CACHE_PAIR")=="1"
 if pool_pair:
     arms=("tensekai-classic@direct","tensekai-classic@native-pool")
     cases=[case for case in cases if case[1] in ("/__classic_no_db","/db/connect","/db/user","/db/search","/db/crud")]
+    if os.environ.get("LARAVEL_MYSQL_PATH_PAIR")=="1":
+        assert engine=="mysql"
+        arms=("tensekai-classic@direct","tensekai-classic@native-pool","tensekai-classic@physical-detached","tensekai-classic@physical-async-read")
 if paired:
     # Full factorial on one binary/runner; rotate to counter time/order effects.
     arms=tuple(f"tensekai-classic@{m}M-{jit}" for m in (4,8) for jit in ("disable","tracing"))
@@ -447,8 +454,8 @@ for block,order in enumerate(orders):
             os.environ["LARAVEL_CLASSIC_JIT"]=jit
         folder=out/f"{block}-{arm_label}"
         folder.mkdir()
-        pooled=pool_pair and variant=="native-pool"
-        with start(arm,folder,cache_mib,pooled) as (port,pid):
+        pooled=pool_pair and variant!="direct"
+        with start(arm,folder,cache_mib,pooled,variant) as (port,pid):
             verify(port)
             if paired:
                 cache=json.loads(call(port,"GET","/__cache_probe"))
@@ -498,6 +505,10 @@ for block,order in enumerate(orders):
             if pooled:
                 assert m and int(m[2])>0 and int(m[3])==int(m[1])+int(m[2]) and int(m[4])==0,log[-4000:]
                 print("CLASSIC_NATIVE_POOL_CONFIRMED",arm_label,m[0],flush=True)
+                if os.environ.get("LARAVEL_MYSQL_PATH_PROFILE")=="1":
+                    evidence=[line for line in log.splitlines() if "MYSQL_PROXY_PROFILE" in line or "MYSQL_NATIVE_ACQUISITION" in line or "MYSQL_NATIVE_PROFILE_BYTES" in line]
+                    assert evidence,log[-4000:]
+                    for line in evidence:print("MYSQL_CLASSIC_PHASE",arm_label,line,flush=True)
             else:
                 assert not m,log[-4000:]
         if arm == "cairo-classic":
