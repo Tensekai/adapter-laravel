@@ -1,4 +1,4 @@
-name: Historical winning probe replay and realpath ownership pair
+name: Historical winning probe with protected 4MiB realpath
 on:
   push:
     branches: [benchmark/historical-probe-realpath-20261220]
@@ -12,11 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screening:
-    name: Historic probe (${{ matrix.cache }})
-    strategy:
-      fail-fast: false
-      matrix:
-        cache: [baseline, paired]
+    name: Historic probe 4MiB
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -36,20 +32,6 @@ jobs:
           github-token: ${{ github.token }}
           repository: Tensekai/Tensekai
           run-id: 49757377160
-      - uses: actions/download-artifact@v4
-        with:
-          name: fixed32-runtime
-          path: fixed32-runtime
-          github-token: ${{ github.token }}
-          repository: Tensekai/Tensekai
-          run-id: 49519800552
-      - uses: actions/download-artifact@v4
-        with:
-          name: fixed32-php-cli
-          path: fixed32-cli
-          github-token: ${{ github.token }}
-          repository: Tensekai/Tensekai
-          run-id: 49519800552
       - uses: actions/download-artifact@v4
         with:
           name: tensei-z29-laravel
@@ -77,7 +59,6 @@ jobs:
           restore-keys: |
             tensei-composer-downloads-v1-${{ runner.os }}-
       - name: Add only generation-local realpath ownership to the historical probe
-        if: matrix.cache == 'paired'
         run: |
           python3 - <<'PYCODE'
           from pathlib import Path
@@ -210,12 +191,12 @@ jobs:
           PHP_INI_SCAN_DIR: ''
         run: |
           set -euo pipefail
-          chmod +x fixed32-runtime/phrunner fixed32-cli/php
+          test -x z2-build/b2/php/bin/php
           mkdir -p "$RUNNER_TEMP/framework-vendor" z2-results
           printf '%s\n' '{"name":"saker/competitive-fixture","require":{"symfony/framework-bundle":"8.2.1"},"config":{"platform":{"php":"8.5.13"}}}' > "$RUNNER_TEMP/framework-vendor/composer.json"
           cp "$PWD/pinned-z27-inputs/composer.lock" "$RUNNER_TEMP/framework-vendor/composer.lock"
-          fixed32-cli/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/framework-vendor" install --no-dev --no-interaction --no-scripts --prefer-dist
-          fixed32-cli/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/framework-vendor" check-platform-reqs --no-dev
+          z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/framework-vendor" install --no-dev --no-interaction --no-scripts --prefer-dist
+          z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/framework-vendor" check-platform-reqs --no-dev
           cp "$RUNNER_TEMP/framework-vendor/composer.lock" z2-results/
           python3 tests/symfony_native_lifecycle.py --vendor "$RUNNER_TEMP/framework-vendor/vendor" --export-app "$RUNNER_TEMP/framework-app" --output z2-results/fixture
           python3 benchmarks/competitive_suite.py symfony "$RUNNER_TEMP/framework-suite.json"
@@ -377,8 +358,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/laravel-vendor"
           printf '%s\n' '{"name":"saker/laravel-transfer-fixture","require":{"laravel/framework":"^13.0"},"config":{"platform":{"php":"8.5.13"}}}' > "$RUNNER_TEMP/laravel-vendor/composer.json"
           cp "$PWD/pinned-laravel-inputs/laravel-composer.lock" "$RUNNER_TEMP/laravel-vendor/composer.lock"
-          fixed32-cli/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/laravel-vendor" install --no-dev --no-interaction --no-scripts --prefer-dist
-          fixed32-cli/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/laravel-vendor" check-platform-reqs --no-dev
+          z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/laravel-vendor" install --no-dev --no-interaction --no-scripts --prefer-dist
+          z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$RUNNER_TEMP/laravel-vendor" check-platform-reqs --no-dev
           cp "$RUNNER_TEMP/laravel-vendor/composer.lock" z2-results/laravel-composer.lock
           python3 tests/laravel_native_lifecycle.py --vendor "$RUNNER_TEMP/laravel-vendor/vendor" --export-app "$RUNNER_TEMP/laravel-app" --output z2-results/laravel-fixture
           python3 benchmarks/competitive_suite.py laravel "$RUNNER_TEMP/laravel-suite.json"
@@ -397,9 +378,9 @@ jobs:
             cp "$RUNNER_TEMP/laravel-vendor/composer.json" "$RUNNER_TEMP/laravel-vendor/composer.lock" "$dir/"
             package=laravel/octane; version=2.28.0
             if [[ "$engine" == cairo ]]; then package=cairophp/laravel; version=0.4.0; fi
-            fixed32-cli/php -n "$(command -v composer)" --working-dir="$dir" require "$package:$version" --no-update --no-interaction
-            fixed32-cli/php -n "$(command -v composer)" --working-dir="$dir" update "$package" --no-dev --no-interaction --no-scripts --prefer-dist
-            fixed32-cli/php -n "$(command -v composer)" --working-dir="$dir" check-platform-reqs --no-dev
+            z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$dir" require "$package:$version" --no-update --no-interaction
+            z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$dir" update "$package" --no-dev --no-interaction --no-scripts --prefer-dist
+            z2-build/b2/php/bin/php -n "$(command -v composer)" --working-dir="$dir" check-platform-reqs --no-dev
             cp "$dir/composer.lock" "z2-results/$engine-composer.lock"
             python3 - "$engine" <<'PY'
           import json,pathlib,sys
@@ -433,7 +414,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C _adapter rev-parse HEAD)" = "$GITHUB_SHA"
-          php="$PWD/fixed32-cli/php"
+          php="$PWD/z2-build/b2/php/bin/php"
           root="$RUNNER_TEMP/laravel-vendor"
           composer="$(command -v composer)"
           "$php" -n "$composer" --working-dir="$root" config repositories.adapter path "$PWD/_adapter"
@@ -473,16 +454,8 @@ jobs:
           set -euo pipefail
           ulimit -c 0
           { uname -a; lscpu; cc --version; rustc -Vv; sha256sum z2-results/*composer.lock; } > z2-results/host.txt
-          if [[ "${{ matrix.cache }}" == baseline ]]; then
+          export TENSHI_TEST_REALPATH=4M
           FRANKEN_APP="$RUNNER_TEMP/franken-app" CAIRO_APP="$RUNNER_TEMP/cairo-app" CAIRO_BINARY="$RUNNER_TEMP/cairo" TENSEKAI_PACKAGED_FIXTURE="$PWD/_adapter/benchmarks/packaged-laravel-fixture.php" python3 -u experiments/isekai-memory/compare-packaged.py z2-build "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/laravel-suite.json" z2-results/competitors
-          else
-            result=0
-            for cache in 0 4M; do
-              export TENSHI_TEST_REALPATH="$cache"
-          FRANKEN_APP="$RUNNER_TEMP/franken-app" CAIRO_APP="$RUNNER_TEMP/cairo-app" CAIRO_BINARY="$RUNNER_TEMP/cairo" TENSEKAI_PACKAGED_FIXTURE="$PWD/_adapter/benchmarks/packaged-laravel-fixture.php" python3 -u experiments/isekai-memory/compare-packaged.py z2-build "$RUNNER_TEMP/laravel-app" "$RUNNER_TEMP/laravel-suite.json" "z2-results/competitors-$cache" || result=1
-            done
-            exit "$result"
-          fi
       - uses: actions/cache/save@v4
         if: always() && steps.cargo-downloads.outputs.cache-hit != 'true'
         with:
@@ -499,5 +472,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-package-benchmark-${{ matrix.cache }}
+          name: laravel-package-benchmark-4m
           path: z2-results
