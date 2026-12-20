@@ -36,6 +36,7 @@ if (getenv('SAKER_ISEKAI_OCTANE') === '1') {
 }
 $GLOBALS['tensei_laravel_app']=$app;
 unset($app,$root);
+define('TENSEI_LARAVEL_DETAIL', getenv('TENSEI_DETAIL') === '1');
 function tensei_http_dispatch(string $method,string $uri,string $body,array $headers):array{
     $server=['SERVER_PROTOCOL'=>'HTTP/1.1','SERVER_NAME'=>'localhost','SERVER_PORT'=>80,'HTTP_HOST'=>'localhost','REMOTE_ADDR'=>'127.0.0.1','HTTP_ACCEPT'=>'application/json'];
     $cookies=[];$form=[];
@@ -70,7 +71,7 @@ function tensei_http_dispatch(string $method,string $uri,string $body,array $hea
     }
     $kernel=$GLOBALS['tensei_laravel_kernel'];
     try {
-        [$response]=Lifecycle::dispatch($kernel,$request);
+        [$response,$handleNs,$terminateNs]=Lifecycle::dispatch($kernel,$request,TENSEI_LARAVEL_DETAIL);
     } finally {
         Lifecycle::releaseDatabase($GLOBALS['tensei_laravel_app']);
     }
@@ -78,7 +79,13 @@ function tensei_http_dispatch(string $method,string $uri,string $body,array $hea
     if(!is_string($content))throw new RuntimeException('Streaming unsupported');
     $out=[];
     foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
-    return [$response->getStatusCode(),$out,$content];
+    $result=[$response->getStatusCode(),$out,$content];
+    if (TENSEI_LARAVEL_DETAIL) {
+        // http.c expects handle/terminate timings and fixture-owned reset count.
+        // This fixture leaves Zend resets to the probe, not the PHP dispatcher.
+        $result[]=[$handleNs,$terminateNs,0];
+    }
+    return $result;
 }
 if(getenv('TENSEI_RESET_MODE')==='disposable')return;
 for($i=0;$i<64;$i++){
