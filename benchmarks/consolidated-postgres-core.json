@@ -1,27 +1,6 @@
 {
-  "native-compare": {
-    "sha": "4848cb922020a8fb218293cdd184d866cce6445b",
-    "run_id": 50516433891
-  },
-  "octane-gate": {
-    "sha": "4848cb922020a8fb218293cdd184d866cce6445b",
-    "run_id": 50516433891
-  },
-  "diagnostic": {
-    "sha": "83a19aedc9d7e1841918aebb03a55c89b720be79",
-    "run_id": 50562991635
-  },
-  "experiment": "independent-native-reference-and-octane-gate-no-observed-trace-write",
-  "hot-pair": {
-    "sha": "83a19aedc9d7e1841918aebb03a55c89b720be79",
-    "run_id": 50562991635
-  },
   "four-arm": {
-    "sha": "4848cb922020a8fb218293cdd184d866cce6445b",
-    "run_id": 50516433891
-  },
-  "generator-pair": {
-    "sha": "83a19aedc9d7e1841918aebb03a55c89b720be79",
-    "run_id": 50562991635
+    "sha": "9c61e7e1b32c0b7d26f1bca0201b070de6220e7e",
+    "run_id": 50580398123
   }
 }

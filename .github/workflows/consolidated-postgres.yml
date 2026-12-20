@@ -1,7 +1,7 @@
-name: Laravel fixed-binary drained load generator attribution
+name: Laravel qualified core four-arm native load
 on:
   push:
-    branches: [benchmark/ise-load-generator-pair-20261220]
+    branches: [benchmark/ise-qualified-four-arm-20261220]
 permissions:
   contents: read
   actions: read
@@ -13,7 +13,10 @@ jobs:
         include:
           - engine: mysql
             mode: isekai
-            profile: generator-pair
+            profile: four-arm
+          - engine: postgres
+            mode: isekai
+            profile: four-arm
     name: ${{ matrix.engine }} (${{ matrix.profile }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -41,21 +44,8 @@ jobs:
           CORE_SHA="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].sha' <<<"$manifest")"
           CORE_RUN_ID="$(jq -er --arg profile "$LARAVEL_SQL_PROFILE" '.[$profile].run_id' <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
-          if [ "$LARAVEL_SQL_PROFILE" != diagnostic ] && [ "$LARAVEL_SQL_PROFILE" != hot-pair ] && [ "$LARAVEL_SQL_PROFILE" != generator-pair ]; then
-            test "$CORE_SHA" = "4848cb922020a8fb218293cdd184d866cce6445b"
-            test "$CORE_RUN_ID" = "50516433891"
-          else
-            test "$CORE_SHA" = "83a19aedc9d7e1841918aebb03a55c89b720be79"
-            test "$CORE_RUN_ID" = "50562991635"
-          fi
-          # Never download an artifact from an incomplete or failed qualification.
-          if [ "$LARAVEL_SQL_PROFILE" = diagnostic ]; then
-            for attempt in $(seq 1 60); do
-              state="$(gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" --jq .status)"
-              [ "$state" != completed ] || break
-              sleep 30
-            done
-          fi
+          test "$CORE_SHA" = "9c61e7e1b32c0b7d26f1bca0201b070de6220e7e"
+          test "$CORE_RUN_ID" = "50580398123"
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
             jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
           printf 'sha=%s\nrun_id=%s\n' "$CORE_SHA" "$CORE_RUN_ID" >> "$GITHUB_OUTPUT"
@@ -197,6 +187,14 @@ jobs:
             if (!$worker->application()->getProvider(\Laravel\Octane\OctaneServiceProvider::class)) throw new \RuntimeException("CLI Octane provider missing");
             fwrite(STDERR, "LARAVEL_ISEKAI_OCTANE_CLI_BOOT_OK\n");
           ' "$app"
+      - name: Compile the checked native load client
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y libcurl4-openssl-dev
+          cc -O2 -Wall -Wextra -Werror -pthread _adapter/benchmarks/drained-http-load.c $(pkg-config --cflags --libs libcurl) -o "$RUNNER_TEMP/tensekai-native-load"
+          sha256sum "$RUNNER_TEMP/tensekai-native-load" > results/load-client.sha256
+          echo "TENSEKAI_NATIVE_LOAD=$RUNNER_TEMP/tensekai-native-load" >> "$GITHUB_ENV"
+          echo "LARAVEL_NATIVE_LOAD_ACTIVE=1" >> "$GITHUB_ENV"
       - name: Gate real Isekai Octane under sustained SQL load
         run: |
           set -euo pipefail
@@ -231,13 +229,6 @@ jobs:
             for f in results/compare/*/server.log; do [ ! -f "$f" ] || tail -n 50 "$f"; done
             exit 1
           fi
-      - name: Compile the checked native load client
-        if: matrix.profile == 'generator-pair'
-        run: |
-          set -euo pipefail
-          cc -O2 -Wall -Wextra -Werror -pthread _adapter/benchmarks/drained-http-load.c $(pkg-config --cflags --libs libcurl) -o "$RUNNER_TEMP/tensekai-native-load"
-          sha256sum "$RUNNER_TEMP/tensekai-native-load" > results/load-client.sha256
-          echo "TENSEKAI_NATIVE_LOAD=$RUNNER_TEMP/tensekai-native-load" >> "$GITHUB_ENV"
       - name: Compare Python and compiled HTTP clients, same fixture and adaptive runtime
         if: matrix.profile == 'generator-pair'
         run: |

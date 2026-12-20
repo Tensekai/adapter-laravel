@@ -160,7 +160,7 @@ def start(arm, folder, adaptive=None):
     ini.write_text(
         "opcache.enable=1\nopcache.enable_cli=1\nopcache.validate_timestamps=0\n"
         "opcache.file_update_protection=0\nopcache.force_restart_timeout=0\nopcache.memory_consumption=128\nopcache.jit=tracing\n"
-        "opcache.jit_buffer_size=128M\nmax_execution_time=0\nmax_input_time=-1\n"
+        "opcache.jit_buffer_size=64M\nmax_execution_time=0\nmax_input_time=-1\n"
         "realpath_cache_size=4M\nrealpath_cache_ttl=120\nvariables_order=GPCS\nmemory_limit=128M\ndisplay_errors=0\nlog_errors=1\n"
     )
     process = None
@@ -403,7 +403,7 @@ for block,order in enumerate(orders):
         break
     for label in (arms[i] for i in order):
         arm,_,variant=label.partition("@")
-        adaptive=(variant=="hot-world") if profile=="hot-pair" else (True if profile=="generator-pair" else None)
+        adaptive=(variant=="hot-world") if profile=="hot-pair" else (True if profile in ("generator-pair","four-arm") and arm in candidate_arms else None)
         if profile=="generator-pair":
             os.environ["LARAVEL_NATIVE_LOAD_ACTIVE"]="1" if variant=="curl" else "0"
         folder=out/f"{block}-{label}"
