@@ -277,7 +277,17 @@ def start(arm, folder, cache_mib=4, pooled=False, variant=""):
                 args = [str(cairo_bin), "serve", str(cwd/"public/index.php"),
                         "--listen", f"127.0.0.1:{port}", "--threads", str(workers), "--php-ini", str(ini)]
             elif arm == "tensekai-classic":
-                if pooled:
+                if pooled and variant.startswith("mysqlnd-"):
+                    # Thread-affine persistent handles; no Rust protocol pool.
+                    settings.update(PHRUNNER_NATIVE_MYSQL="0", SAKER_MYSQL_HANDLE_POOL="1",
+                                    SAKER_MYSQL_HANDLE_HOST="127.0.0.1", SAKER_MYSQL_HANDLE_PORT="13306",
+                                    SAKER_MYSQL_HANDLE_USER=env["PHRUNNER_BENCH_USER"],
+                                    SAKER_MYSQL_HANDLE_DB="phrunner_ci",
+                                    SAKER_MYSQL_HANDLE_PASSWORD=env["PHRUNNER_BENCH_PASSWORD"],
+                                    SAKER_MYSQL_HANDLE_MAX=str(workers*2),
+                                    SAKER_MYSQL_HANDLE_RESET="change-user" if variant=="mysqlnd-change-user" else "command",
+                                    SAKER_MYSQL_HANDLE_HEALTH="local" if variant=="mysqlnd-command-local" else "ping")
+                elif pooled:
                     settings.update(pool)
                     if variant=="physical-detached":settings["PHRUNNER_NATIVE_MYSQL_SYNC_RESET"]="0"
                     if variant=="physical-async-read":settings["PHRUNNER_NATIVE_MYSQL_POLL_READ"]="0"
@@ -437,6 +447,10 @@ if pool_pair:
     if os.environ.get("LARAVEL_MYSQL_PATH_PAIR")=="1":
         assert engine=="mysql"
         arms=("tensekai-classic@direct","tensekai-classic@native-pool","tensekai-classic@physical-detached","tensekai-classic@physical-async-read")
+    if os.environ.get("LARAVEL_MYSQL_HANDLE_PAIR")=="1":
+        assert engine=="mysql"
+        arms=("tensekai-classic@direct","tensekai-classic@native-pool",
+              "tensekai-classic@mysqlnd-change-user","tensekai-classic@mysqlnd-command-local")
 if paired:
     # Full factorial on one binary/runner; rotate to counter time/order effects.
     arms=tuple(f"tensekai-classic@{m}M-{jit}" for m in (4,8) for jit in ("disable","tracing"))
@@ -504,7 +518,12 @@ for block,order in enumerate(orders):
                 m=re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true",log)
             else:
                 m=re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=\d+ drained=true",log)
-            if pooled:
+            if pooled and variant.startswith("mysqlnd-"):
+                assert not m,log[-4000:]
+                h=re.search(r"MYSQL_HANDLE_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) denied=(\d+) drained=true",log)
+                assert h and int(h[2])>0 and int(h[3])==int(h[1])+int(h[2]) and int(h[4])==0 and int(h[5])==0,log[-4000:]
+                print("CLASSIC_MYSQLND_POOL_CONFIRMED",arm_label,h[0],flush=True)
+            elif pooled:
                 assert m and int(m[2])>0 and int(m[3])==int(m[1])+int(m[2]) and int(m[4])==0,log[-4000:]
                 print("CLASSIC_NATIVE_POOL_CONFIRMED",arm_label,m[0],flush=True)
                 if os.environ.get("LARAVEL_MYSQL_PATH_PROFILE")=="1":

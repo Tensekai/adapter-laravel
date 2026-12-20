@@ -1,7 +1,7 @@
-name: Classic MySQL physical pool reset/read attribution
+name: Classic MySQL matched PDO mysqlnd handles versus Rust pool
 on:
   push:
-    branches: [benchmark/classic-mysql-native-path-20261220]
+    branches: [benchmark/classic-mysqlnd-vs-rust-20261220]
 permissions:
   contents: read
   actions: read
@@ -26,7 +26,7 @@ jobs:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_CLASSIC_JIT: ${{ matrix.jit }}
       LARAVEL_CLASSIC_POOL_PAIR: "1"
-      LARAVEL_MYSQL_PATH_PAIR: "1"
+      LARAVEL_MYSQL_HANDLE_PAIR: "1"
       LARAVEL_MYSQL_PATH_PROFILE: ${{ matrix.diagnostic }}
       LARAVEL_SQL_REFERENCE_ONLY: '1'
       PHP_INI_SCAN_DIR: ''
@@ -224,6 +224,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-classic-mysql-path-${{ matrix.diagnostic }}
+          name: laravel-classic-mysqlnd-${{ matrix.diagnostic }}
           path: results
 
