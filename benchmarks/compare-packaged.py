@@ -23,49 +23,26 @@ def run(label,arm,adaptive,extra):
 def gate(k,o):
     return dict(TENSEI_GATE_ONLY=1,TENSEI_Z2_LONG_GATE=1,TENSEI_RESET_MODE='tracked-verified',TENSEI_TRACKED_EPOCH=k,TENSEI_OWNERS=o)
 
-refs={k:pathlib.Path(os.environ[k.upper()+'_APP']).resolve() for k in ('franken','cairo')}
-def reference(label,kind,order):
-    dest=out/label;dest.mkdir(exist_ok=True)
-    with (dest/'driver.log').open('w') as log:
-        p=subprocess.run([sys.executable,'-u',str(here/'laravel-reference-client.py'),str(refs[kind]),str(suite),str(dest),kind,str(order)],stdout=log,stderr=subprocess.STDOUT,timeout=300)
-    if p.returncode:
-        print((dest/'driver.log').read_text()[-16000:],flush=True);raise RuntimeError(label+' failed')
-    print((dest/'driver.log').read_text()[-5000:],flush=True)
-    return json.loads((dest/'samples.json').read_text())
-for k in (1,128):
-    for o in (1,4):
-        for arm,source in (('original',original_fixture),('isolated',packaged_fixture)):
-            fixture.write_bytes(source)
-            run(f'gate-{arm}-{k}-{o}','combined',False,gate(k,o))
-names=['isolated','franken','cairo','original'];raw=[];failures={}
-for block in range(6):
+# Exact historical isolated fixture, same flags, same runner, balanced order.
+fixture.write_bytes(packaged_fixture)
+names=['combined','rust-pgo-only','php-pgo-only','rustlto']
+for arm in names:
+    for k in (1,128):
+        for o in (1,4):
+            run(f'gate-{arm}-{k}-{o}',arm,False,gate(k,o))
+raw=[]
+for block in range(4):
     rows={}
-    order=names[block%len(names):]+names[:block%len(names)]
-    if block>=3:order.reverse()
-    for name in order:
-        if name in failures:continue
-        label=f'pair-{block}-{name}'
-        if name in ('isolated','original'):
-            fixture.write_bytes(packaged_fixture if name=='isolated' else original_fixture)
-            rows[name]=run(label,'combined',False,dict(TENSEI_Z27_HOLDOUT=1,TENSEI_ORDER=block%2))
-        else:
-            try:rows[name]=reference(label,name,block%2)
-            except (RuntimeError,subprocess.TimeoutExpired) as e:
-                failures[name]=str(e)
+    order=names[block:]+names[:block]
+    for arm in order:
+        rows[arm]=run(f'pair-{block}-{arm}',arm,False,dict(TENSEI_Z27_HOLDOUT=1,TENSEI_ORDER=block%2))
     raw.append(rows)
     (out/'raw.json').write_text(json.dumps(raw,indent=2))
 report={}
-for name in names[1:]:
-    if name in failures:continue
-    report[name]={}
+for arm in names:
+    report[arm]={}
     for c in (1,64):
-        pairs=[(next(x for x in b['isolated'] if x['concurrency']==c),next(x for x in b[name] if x['concurrency']==c)) for b in raw]
-        assert len(pairs)==6
-        report[name][str(c)]={m:dict(isolated=statistics.median(a[m] for a,b in pairs),reference=statistics.median(b[m] for a,b in pairs),ratio=statistics.median(a[m]/b[m] for a,b in pairs)) for m in ('rps','cpu_us_per_response','p99_ms')}
-    if name=='original':continue
-    report[name]['singleton_isolation']=[json.loads((out/f'pair-{i}-{name}'/'isolation.json').read_text())['isolated'] for i in range(6)]
-print('LARAVEL_COMPETITOR_RESULT',json.dumps(dict(report=report,failures=failures)),flush=True)
-(out/'summary.json').write_text(json.dumps(dict(report=report,failures=failures),indent=2))
-if failures:raise SystemExit('Incomplete competitor screening; valid arms preserved')
-if not all(report[name]['64']['rps']['ratio'] > 1 for name in ('franken','cairo')):
-    raise SystemExit('Packaged adapter did not beat both references at C64')
+        pairs=[(next(x for x in b[arm] if x['concurrency']==c),next(x for x in b['combined'] if x['concurrency']==c)) for b in raw]
+        report[arm][str(c)]={m:dict(median=statistics.median(a[m] for a,b in pairs),min=min(a[m] for a,b in pairs),max=max(a[m] for a,b in pairs),ratio=statistics.median(a[m]/b[m] for a,b in pairs)) for m in ('rps','cpu_us_per_response','p99_ms')}
+print('HISTORIC_PGO_FACTORIAL',json.dumps(report),flush=True)
+(out/'summary.json').write_text(json.dumps(report,indent=2))

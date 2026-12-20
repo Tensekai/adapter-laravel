@@ -1,7 +1,7 @@
-name: Historical winning probe with protected 4MiB realpath
+name: Historical probe 4MiB - PHP PGO and Rust PGO factorial
 on:
   push:
-    branches: [benchmark/historical-probe-realpath-20261220]
+    branches: [benchmark/historic-probe-pgo-ab-20261220]
     paths: ['.github/workflows/benchmark.yml']
   workflow_dispatch:
 permissions:
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screening:
-    name: Historic probe 4MiB
+    name: Historic probe factorial 4MiB
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -350,6 +350,24 @@ jobs:
           ln -s "$workspace/z2-build/phptrain/php" "$root/php"
           CFLAGS="-O2 -fno-lto" CARGO_PROFILE_RELEASE_LTO=thin RUSTFLAGS="-Cprofile-use=$RUNNER_TEMP/z27-combined.profdata" PHP_CONFIG="$root/php/bin/php-config" CARGO_TARGET_DIR="$root/target" cargo build --locked --manifest-path "$src/experiments/isekai-memory/http/Cargo.toml" --release
           sha256sum "$RUNNER_TEMP/z27-combined.profdata" "$root/target/release/tensei-http-probe" > z2-results/combined-provenance.txt
+      - name: Link matched Rust PGO and PHP-only PGO arms
+        run: |
+          set -euo pipefail
+          workspace="$PWD"
+          src="$RUNNER_TEMP/b2-src"
+          for arm in rust-pgo-only php-pgo-only; do
+            root="$workspace/z2-build/$arm"
+            mkdir -p "$root"
+            if [ "$arm" = rust-pgo-only ]; then
+              ln -s "$workspace/z2-build/b2/php" "$root/php"
+              export RUSTFLAGS="-Cprofile-use=$RUNNER_TEMP/z27-combined.profdata"
+            else
+              ln -s "$workspace/z2-build/phptrain/php" "$root/php"
+              unset RUSTFLAGS
+            fi
+            CFLAGS="-O2 -fno-lto" CARGO_PROFILE_RELEASE_LTO=thin PHP_CONFIG="$root/php/bin/php-config" CARGO_TARGET_DIR="$root/target" cargo build --locked --manifest-path "$src/experiments/isekai-memory/http/Cargo.toml" --release
+            sha256sum "$root/target/release/tensei-http-probe" "$root/php/bin/php" > "z2-results/$arm-provenance.txt"
+          done
       - name: Export Laravel 13 fixture
         env:
           PHP_INI_SCAN_DIR: ''
