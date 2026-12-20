@@ -55,8 +55,9 @@ all_cases = cases[:]
 if os.environ.get("LARAVEL_SQL_SCREEN") == "1" or os.environ.get("LARAVEL_SQL_PARITY") == "1":
     cases = [case for case in cases if case[1] in screen_paths]
 probe_pair = os.environ.get("LARAVEL_SQL_PROFILE") == "probe-pair" and os.environ.get("LARAVEL_SQL_PARITY") != "1"
+restore_factorial = probe_pair and os.environ.get("ISEKAI_RESTORE_FACTORIAL")=="1"
 if probe_pair:
-    cases=[case for case in cases if case[1] in ("/probe?bench=1","/db/no-sql")]
+    cases=[case for case in cases if case[1] in (("/probe?bench=1","/db/no-sql","/db/get-pdo","/db/connect","/db/user") if restore_factorial else ("/probe?bench=1","/db/no-sql"))]
 native = candidate.with_name("native-mysql-app")
 candidate_arms = ("isekai-native",) if os.environ.get("LARAVEL_SQL_PROFILE") in ("diagnostic", "native-compare", "cache-pair", "scheduler-pair", "probe-pair") else ("isekai-octane",)
 workers = 4
@@ -155,7 +156,7 @@ def empty():
     assert cmd(*cmdline).strip() == "0", "Residual CRUD rows"
 
 @contextlib.contextmanager
-def start(arm, folder, cache_mib=4, ready_batch=False):
+def start(arm, folder, cache_mib=4, ready_batch=False, variant=""):
     assert cache_mib in (4,8)
     assert not ready_batch or arm == "isekai-native"
     with socket.socket() as probe:
@@ -239,6 +240,9 @@ def start(arm, folder, cache_mib=4, ready_batch=False):
                 settings = dict(manifests[arm], **pool, TENSEKAI_RUNTIME_MODE="isekai", SAKER_FIXTURE_PACKAGED="1")
                 app_root = native if arm == "isekai-native" else candidate
                 settings.update(SAKER_FIXTURE_LOCAL_APP="0", SAKER_ISEKAI_READY_BATCH="1" if ready_batch else "0")
+                if restore_factorial:
+                    settings["SAKER_ISEKAI_CACHE"]="1" if variant in ("metadata","both") else "0"
+                    settings["ISEKAI_RESTORE_PLAN"]="1" if variant in ("write-plan","both") else "0"
                 if probe_pair and os.environ.get("PROBE_DIAGNOSTIC")=="1":settings["SAKER_ISEKAI_PHASE_PROFILE"]="1"
                 if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1" or os.environ.get("LARAVEL_PAIR_PHASE") == "1":
                     settings.update(SAKER_ISEKAI_PHASE_PROFILE="1")
@@ -401,6 +405,7 @@ if pair_profile in ("cache-pair","scheduler-pair"):
         assert len(cases)==1
 if probe_pair:
     arms=("tensei-probe",) if os.environ.get("TENSEI_PROBE_TRAIN")=="1" else ("tensei-probe","isekai-native")
+    if restore_factorial: arms=tuple("isekai-native@"+v for v in ("baseline","metadata","write-plan","both"))
 orders = tuple(tuple((i + shift) % len(arms) for i in range(len(arms))) for shift in range(len(arms)))
 all_samples=[]
 (out/"pinning.json").write_text(json.dumps({"workers":workers,"service_cpus":service,"client_cpus":client,
@@ -414,7 +419,7 @@ for block,order in enumerate(orders):
         ready_batch=variant=="ready-batch"
         folder=out/f"{block}-{arm_label}"
         folder.mkdir()
-        with start(arm,folder,cache_mib,ready_batch) as (port,pid):
+        with start(arm,folder,cache_mib,ready_batch,variant) as (port,pid):
             verify(port,probe=arm=="tensei-probe")
             if pair_profile in ("cache-pair","scheduler-pair"):
                 cache=json.loads(call(port,"GET","/__cache_probe"))
@@ -462,6 +467,9 @@ for block,order in enumerate(orders):
             else:
                 assert "LARAVEL_ISEKAI_OCTANE_BOOT" not in log
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
+            if restore_factorial:
+                assert ("ISEKAI_OPTIMIZATION cache=1" in log)==(variant in ("metadata","both")),log[-4000:]
+                assert ("ISEKAI_RESTORE_PLAN_ENABLED" in log)==(variant in ("write-plan","both")),log[-4000:]
             if probe_pair and os.environ.get("PROBE_DIAGNOSTIC")=="1":
                 assert "ISEKAI_PHASE_PROFILE phase=zend_epoch_restore" in log,log[-4000:]
                 for line in log.splitlines():
