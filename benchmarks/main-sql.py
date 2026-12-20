@@ -281,7 +281,9 @@ def start(arm, folder, cache_mib=4, pooled=False, variant=""):
                     settings.update(pool)
                     if variant=="physical-detached":settings["PHRUNNER_NATIVE_MYSQL_SYNC_RESET"]="0"
                     if variant=="physical-async-read":settings["PHRUNNER_NATIVE_MYSQL_POLL_READ"]="0"
-                    if os.environ.get("LARAVEL_MYSQL_PATH_PROFILE")=="1":settings["PHRUNNER_PROXY_PROFILE"]="1"
+                if os.environ.get("LARAVEL_MYSQL_PATH_PROFILE")=="1":
+                    # The indexed pool rejects legacy PHRUNNER_PROXY_* settings.
+                    settings["PHRUNNER_SAPI_PROFILE"]="1"
                 cwd = classic_app
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
@@ -506,15 +508,19 @@ for block,order in enumerate(orders):
                 assert m and int(m[2])>0 and int(m[3])==int(m[1])+int(m[2]) and int(m[4])==0,log[-4000:]
                 print("CLASSIC_NATIVE_POOL_CONFIRMED",arm_label,m[0],flush=True)
                 if os.environ.get("LARAVEL_MYSQL_PATH_PROFILE")=="1":
-                    evidence=[line for line in log.splitlines() if "MYSQL_PROXY_PROFILE" in line or "MYSQL_NATIVE_ACQUISITION" in line or "MYSQL_NATIVE_PROFILE_BYTES" in line]
-                    assert evidence,log[-4000:]
-                    for line in evidence:print("MYSQL_CLASSIC_PHASE",arm_label,line,flush=True)
+                    acquisition=re.search(r"MYSQL_NATIVE_ACQUISITION ready=(\d+) slow=(\d+) batch_resets=(\d+)",log)
+                    assert acquisition and (int(acquisition[1])+int(acquisition[2]))>0,log[-4000:]
+                    print("MYSQL_CLASSIC_POOL_COUNTERS",arm_label,acquisition[0],flush=True)
             else:
                 assert not m,log[-4000:]
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
         if arm == "tensekai-classic":
             assert "ISEKAI_WARM_FIXED32_READY" not in log, log[-4000:]
+            if os.environ.get("LARAVEL_MYSQL_PATH_PROFILE")=="1":
+                sapi=[line for line in log.splitlines() if re.search(r"PHRUNNER_SAPI_PROFILE worker=\d+ requests=\d+ samples=[1-9]\d*",line)]
+                assert sapi,log[-4000:]
+                for line in sapi:print("MYSQL_CLASSIC_SAPI_PHASES",arm_label,line,flush=True)
         (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
 expected=len(arms)*len(cases)*2*(1 if os.environ.get("MYSQL_SCREEN_SMOKE")=="1" else len(orders))
 assert len(all_samples)==expected
