@@ -2,7 +2,7 @@ name: Laravel historical direct probe versus packaged Isekai
 on:
   push:
     branches: [benchmark/ise-historical-probe-pair-20261220]
-    paths: [benchmarks/consolidated-postgres-core.json]
+    paths: [benchmarks/consolidated-postgres-core.json, .github/workflows/consolidated-postgres.yml, benchmarks/main-sql.py]
 permissions:
   contents: read
   actions: read
@@ -86,6 +86,16 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=3 update -qq
+          # The epoch SDK was built against the runner's newer PGDG ABI,
+          # unlike the shipping runtime. Isolate that library to the probe.
+          probe_lib="$RUNNER_TEMP/probe-libpq"
+          mkdir -p "$probe_lib"
+          pq=$(ldconfig -p | awk '/libpq.so.5 .*x86-64/ {print $NF; exit}')
+          test -n "$pq"
+          cp -L "$pq" "$probe_lib/libpq.so.5"
+          ln -s libpq.so.5 "$probe_lib/libpq.so"
+          readelf -Ws "$probe_lib/libpq.so.5" | grep 'PQchangePassword' > /tmp/tensekai-probe-pq-symbol
+          echo "PROBE_LIBPQ=$probe_lib" >> "$GITHUB_ENV"
           bash scripts/ci-noble-libpq.sh
           sudo apt-get install -y libxml2-dev libssl-dev libcurl4-openssl-dev libonig-dev libicu-dev libpq-dev libzip-dev libjpeg-dev libpng-dev libfreetype6-dev libsodium-dev libsqlite3-dev zlib1g-dev wrk
           test "$(cat runtime/core-sha.txt)" = "$(git rev-parse HEAD)"
@@ -246,7 +256,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get install -y libxml2-dev libssl-dev libcurl4-openssl-dev libonig-dev libicu-dev libpq-dev libzip-dev libjpeg-dev libpng-dev libfreetype6-dev libsodium-dev libsqlite3-dev zlib1g-dev wrk
           php="$sdk_path/bin/php"
-          "$php" -n -r 'exit(PHP_VERSION_ID===80513 && PHP_ZTS && in_array("mysql",PDO::getAvailableDrivers(),true)?0:1);'
+          LD_LIBRARY_PATH="$PROBE_LIBPQ" "$php" -n -r 'exit(PHP_VERSION_ID===80513 && PHP_ZTS && in_array("mysql",PDO::getAvailableDrivers(),true)?0:1);'
           "$pc" --configure-options > results/php-config.txt
           printf 'PHP_CONFIG=%s\nPROBE_PHP=%s\n' "$pc" "$php" >> "$GITHUB_ENV"
           printf 'sdk_run=50562991635\nsdk_archive_sha256=%s\n' "$expected" > results/build-provenance.txt
@@ -261,7 +271,8 @@ jobs:
           git diff --check
           git diff > results/probe-source.patch
           export CARGO_TARGET_DIR="$RUNNER_TEMP/probe-build"
-          export RUSTFLAGS="-Cprofile-generate=$RUNNER_TEMP/probe-profraw"
+          export LIBRARY_PATH="$PROBE_LIBPQ"
+          export RUSTFLAGS="-Lnative=$PROBE_LIBPQ -Clink-arg=-Wl,-rpath,$PROBE_LIBPQ -Cprofile-generate=$RUNNER_TEMP/probe-profraw"
           cargo generate-lockfile --manifest-path "$p/http/Cargo.toml"
           cp "$p/http/Cargo.lock" results/probe-Cargo.lock
           rustup component add llvm-tools-preview
@@ -279,7 +290,7 @@ jobs:
           mapfile -t profiles < <(find "$RUNNER_TEMP/probe-profraw" -name '*.profraw' -type f -size +0c)
           test "${#profiles[@]}" -ge 1
           "$profdata" merge -o "$RUNNER_TEMP/sql.profdata" "${profiles[@]}"
-          CARGO_TARGET_DIR="$RUNNER_TEMP/probe-build" RUSTFLAGS="-Cprofile-use=$RUNNER_TEMP/sql.profdata" cargo build --locked --release --manifest-path experiments/isekai-memory/http/Cargo.toml
+          LIBRARY_PATH="$PROBE_LIBPQ" CARGO_TARGET_DIR="$RUNNER_TEMP/probe-build" RUSTFLAGS="-Lnative=$PROBE_LIBPQ -Clink-arg=-Wl,-rpath,$PROBE_LIBPQ -Cprofile-use=$RUNNER_TEMP/sql.profdata" cargo build --locked --release --manifest-path experiments/isekai-memory/http/Cargo.toml
           sha256sum "$PROBE_BIN" runtime/tensekai "$RUNNER_TEMP/sql.profdata" >> results/build-provenance.txt
       - name: Compare verified probe and real runtime on identical no SQL routes
         run: |
