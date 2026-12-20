@@ -15,22 +15,28 @@ if [[ $stage == generate ]]; then
   python3 experiments/isekai-tsrm/patch.py "$src"
   python3 experiments/isekai-memory/patch.py "$src"
   python3 scripts/patch-mysqlnd-handle.py "$src"
-  flags="-g -O2 -fprofile-generate=$prof -fprofile-update=atomic"
+  flags="-fprofile-generate=$prof -fprofile-update=atomic"
 elif [[ $stage == use ]]; then
   test -n "$(find "$prof" -type f -name '*zend_execute.gcda' -size +0c -print -quit)"
   test -n "$(find "$prof" -type f -name '*pdo_mysql.gcda' -size +0c -print -quit)"
   (cd "$src"; make clean)
-  flags="-g -O2 -fprofile-use=$prof -fprofile-correction -Wno-error=missing-profile"
+  flags="-fprofile-use=$prof -fprofile-correction -Wno-error=missing-profile"
 else
   exit 2
 fi
 cd "$src"
-CC=gcc CFLAGS="$flags" ./configure --prefix="$prefix" --enable-zts --enable-embed=static --disable-cgi --without-pear \
-  --with-openssl --with-curl --with-zlib --enable-mbstring --enable-bcmath --enable-intl \
-  --with-mysqli=mysqlnd --with-pdo-mysql=mysqlnd --with-pdo-pgsql --with-pgsql --with-zip --enable-gd \
-  --with-jpeg --with-freetype --with-sodium --enable-exif --enable-sockets >"$root/results/php-$stage-configure.log" 2>&1
-make -j"$(nproc)" >"$root/results/php-$stage-make.log" 2>&1 || { tail -120 "$root/results/php-$stage-make.log"; exit 1; }
-make install >"$root/results/php-$stage-install.log" 2>&1
+# Freeze configure feature tests before enabling any profiling flags.
+if [[ $stage == generate ]]; then
+  CC=gcc CFLAGS="-g -O2" ./configure --prefix="$prefix" --enable-zts --enable-embed=static --disable-cgi --without-pear \
+    --with-openssl --with-curl --with-zlib --enable-mbstring --enable-bcmath --enable-intl \
+    --with-mysqli=mysqlnd --with-pdo-mysql=mysqlnd --with-pdo-pgsql --with-pgsql --with-zip --enable-gd \
+    --with-jpeg --with-freetype --with-sodium --enable-exif --enable-sockets >"$root/results/php-$stage-configure.log" 2>&1
+  sha256sum main/php_config.h > "$build/config-header.sha256"
+else
+  sha256sum -c "$build/config-header.sha256"
+fi
+make -j"$(nproc)" PROF_FLAGS="$flags" >"$root/results/php-$stage-make.log" 2>&1 || { tail -120 "$root/results/php-$stage-make.log"; exit 1; }
+make install PROF_FLAGS="$flags" >"$root/results/php-$stage-install.log" 2>&1
 test -s "$prefix/lib/libphp.a" || test -s "$prefix/lib64/libphp.a"
 if [[ $stage == generate ]]; then
   # Drop configure/install noise. The only retained PHP profile comes from HTTP.
