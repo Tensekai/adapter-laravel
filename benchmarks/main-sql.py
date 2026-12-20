@@ -29,6 +29,10 @@ if mode == "classic":
 sys.path.insert(0, str(pathlib.Path.cwd() / "experiments/isekai-memory"))
 from service_metrics import snapshot, delta
 
+def route_filename(path):
+    # Keep query strings out of artifact filenames (Windows-compatible).
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", path.rsplit("/", 1)[1])
+
 def compact(row):
     return json.dumps(row, separators=(",", ":"), ensure_ascii=True)
 
@@ -334,7 +338,7 @@ if os.environ.get("LARAVEL_SQL_PARITY") == "1":
                 # failure was not visible to the short sequential probes.
                 for c in (1, 64):
                     for case in (case for case in cases if case[1] in screen_paths):
-                        load(port, pid, c, case, 2, folder/f"{c}-{case[1].rsplit('/', 1)[1]}.txt", True)
+                        load(port, pid, c, case, 2, folder/f"{c}-{route_filename(case[1])}.txt", True)
                 verify(port)
                 empty()
             log = (folder / "server.log").read_text()
@@ -388,7 +392,7 @@ for block,order in enumerate(orders):
                     assert json.loads(call(port,"POST","/__db_pool_isolation"))["clean"] is True
             for c in ((1,64) if block%2==0 else (64,1)):
                 for case in (cases if block%2==0 else cases[::-1]):
-                    key=case[1].rsplit("/",1)[1]
+                    key=route_filename(case[1])
                     load(port,pid,c,case,2,folder/f"{c}-{key}-warm.txt",False)
                     row=load(port,pid,c,case,6,folder/f"{c}-{key}.txt",True)
                     row.update(block=block,arm=arm)
@@ -417,6 +421,9 @@ for block,order in enumerate(orders):
         if os.environ.get("LARAVEL_SQL_DIAGNOSTIC") == "1":
             assert "ISEKAI_PHASE_PROFILE phase=zend_epoch_restore" in log, log[-4000:]
             assert "ISEKAI_SCHEDULER_PHASE" in log, log[-4000:]
+            for line in log.splitlines():
+                if "ISEKAI_PHASE_PROFILE phase=" in line or "ISEKAI_SCHEDULER_PHASE" in line or "MYSQL_NATIVE_" in line or "POSTGRES_LIBPQ_POOL_STATS" in line:
+                    print("LARAVEL_PHASE_EVIDENCE", route, line, flush=True)
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
         if arm == "tensekai-classic":
