@@ -25,6 +25,7 @@ engine = os.environ.get("SAKER_FIXTURE_DB_ENGINE", "mysql")
 assert engine in ("mysql", "postgres"), engine
 cairo_classic = os.environ.get("LARAVEL_SQL_CAIRO_CLASSIC") == "1"
 fpm_diagnostic = os.environ.get("LARAVEL_CLASSIC_FPM_DIAGNOSTIC") == "1"
+pool_pair = os.environ.get("LARAVEL_CLASSIC_POOL_PAIR") == "1"
 if fpm_diagnostic:
     assert mode == "classic"
 assert mode in ("classic", "isekai"), mode
@@ -69,10 +70,10 @@ def cmd(*args, timeout=60):
     return sp.check_output(args, text=True, timeout=timeout)
 
 # Reuse the official core MySQL profile. Do not override safety defaults.
-if mode == "isekai":
+if mode == "isekai" or pool_pair:
     if engine == "postgres":
         pool = dict(PHRUNNER_PG_POOL_DSN="host=127.0.0.1 port=15432 dbname=phrunner_ci user=phrunner_ci password="
-                    +env["PHRUNNER_BENCH_PASSWORD"]+" sslmode=disable connect_timeout=5",
+                    +env["PHRUNNER_BENCH_PASSWORD"]+" sslmode=disable connect_timeout=5 client_encoding=utf8",
                     PHRUNNER_PG_POOL_SIZE="64", PHRUNNER_NATIVE_PG_KEEPALIVE_SECONDS="0")
     else:
         key = cmd("docker", "exec", "saker-fixture-mysql", "cat", "/var/lib/mysql/public_key.pem").replace("\x00", "").strip()
@@ -88,6 +89,10 @@ if mode == "isekai":
                     PHRUNNER_MYSQL_POOL_1_RSA_PUBLIC_KEY=rsa, PHRUNNER_MYSQL_POOL_1_MAX="64",
                     PHRUNNER_MYSQL_POOL_1_KEEPALIVE_SECONDS="0")
 
+    if pool_pair and engine == "mysql":
+        pool.update(PHRUNNER_NATIVE_PHYSICAL="1", PHRUNNER_NATIVE_BATCH_RESET="1",
+                    PHRUNNER_NATIVE_MYSQL_SYNC_RESET="1", PHRUNNER_NATIVE_MYSQL_POLL_READ="1")
+if mode == "isekai":
     manifest = out/"manifest"
     manifest.mkdir()
     neutral = dict(env, APP_RUNNING_IN_CONSOLE="false",
@@ -203,7 +208,7 @@ def diagnostic_fpm(arm, folder, port, ini):
             sp.run(["docker","rm","-f",name],capture_output=True,timeout=30)
 
 @contextlib.contextmanager
-def start(arm, folder, cache_mib=4):
+def start(arm, folder, cache_mib=4, pooled=False):
     assert cache_mib in (4,8)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -272,6 +277,7 @@ def start(arm, folder, cache_mib=4):
                 args = [str(cairo_bin), "serve", str(cwd/"public/index.php"),
                         "--listen", f"127.0.0.1:{port}", "--threads", str(workers), "--php-ini", str(ini)]
             elif arm == "tensekai-classic":
+                if pooled:settings.update(pool)
                 cwd = classic_app
                 cfg = folder/"server.toml"
                 cfg.write_text(f'[server]\nlisten="127.0.0.1:{port}"\nphp_threads={workers}\nmax_inflight={workers*32}\n'
@@ -419,6 +425,9 @@ if fpm_diagnostic:
 elif mode == "classic" and cairo_classic:
     arms += ("cairo-classic",)
 paired=os.environ.get("LARAVEL_CLASSIC_CACHE_PAIR")=="1"
+if pool_pair:
+    arms=("tensekai-classic@direct","tensekai-classic@native-pool")
+    cases=[case for case in cases if case[1] in ("/__classic_no_db","/db/connect","/db/user","/db/search","/db/crud")]
 if paired:
     # Full factorial on one binary/runner; rotate to counter time/order effects.
     arms=tuple(f"tensekai-classic@{m}M-{jit}" for m in (4,8) for jit in ("disable","tracing"))
@@ -438,13 +447,14 @@ for block,order in enumerate(orders):
             os.environ["LARAVEL_CLASSIC_JIT"]=jit
         folder=out/f"{block}-{arm_label}"
         folder.mkdir()
-        with start(arm,folder,cache_mib) as (port,pid):
+        pooled=pool_pair and variant=="native-pool"
+        with start(arm,folder,cache_mib,pooled) as (port,pid):
             verify(port)
             if paired:
                 cache=json.loads(call(port,"GET","/__cache_probe"))
                 assert cache["limit"]==f"{cache_mib}M" and 0<cache["used_bytes"]<=cache_mib*1024*1024,cache
                 print("LARAVEL_CACHE_EVIDENCE",arm_label,compact(cache),flush=True)
-            if arm=="isekai-pool":
+            if arm=="isekai-pool" or pooled:
                 for _ in range(8):
                     assert json.loads(call(port,"POST","/__db_pool_isolation"))["clean"] is True
             for c in ((1,64) if block%2==0 else (64,1)):
@@ -457,6 +467,9 @@ for block,order in enumerate(orders):
                     (out/"samples.json").write_text(json.dumps(all_samples,indent=2))
                     print(f"LARAVEL_{engine.upper()}_SAMPLE",compact(row),flush=True)
             verify(port)
+            if pooled:
+                for _ in range(8):
+                    assert json.loads(call(port,"POST","/__db_pool_isolation"))["clean"] is True
             probes=[json.loads(call(port,"GET","/__classic_cost")) for _ in range(24)]
             assert all(p["ok"] for p in probes)
             (folder/"phase-probes.json").write_text(json.dumps(probes,indent=2))
@@ -477,6 +490,16 @@ for block,order in enumerate(orders):
             assert "contexts_per_owner=32" in log and "k128=on" in log,log[-4000:]
             assert "ISEKAI_WARM_FIXED32_DRAINED" in log,log[-4000:]
             assert "SAKER_NATIVE_RECYCLE " not in log, log[-4000:]
+        if pool_pair:
+            if engine=="mysql":
+                m=re.search(r"MYSQL_NATIVE_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) drained=true",log)
+            else:
+                m=re.search(r"POSTGRES_LIBPQ_POOL_STATS created=(\d+) reused=(\d+) reset=(\d+) discarded=(\d+) saturated=\d+ drained=true",log)
+            if pooled:
+                assert m and int(m[2])>0 and int(m[3])==int(m[1])+int(m[2]) and int(m[4])==0,log[-4000:]
+                print("CLASSIC_NATIVE_POOL_CONFIRMED",arm_label,m[0],flush=True)
+            else:
+                assert not m,log[-4000:]
         if arm == "cairo-classic":
             assert "serving scripts with no declaration, as PHP-FPM does" in log,log[-4000:]
         if arm == "tensekai-classic":

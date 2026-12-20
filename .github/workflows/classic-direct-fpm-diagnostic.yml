@@ -1,7 +1,7 @@
-name: Laravel Classic paired realpath capacity and JIT factorial
+name: Laravel Classic same-binary native PDO pool comparison
 on:
   push:
-    branches: [benchmark/classic-paired-cache-jit-20261220]
+    branches: [benchmark/classic-native-pool-pair-20261220]
     paths: [benchmarks/classic-direct-fpm-core.json]
 permissions:
   contents: read
@@ -18,17 +18,17 @@ jobs:
           - engine: mysql
             mode: classic
             jit: tracing
-    name: ${{ matrix.engine }} (paired 4M/8M and JIT)
+    name: ${{ matrix.engine }} (direct vs native pool)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       LARAVEL_SQL_MODE: ${{ matrix.mode }}
       LARAVEL_CLASSIC_JIT: ${{ matrix.jit }}
-      LARAVEL_CLASSIC_CACHE_PAIR: "1"
+      LARAVEL_CLASSIC_POOL_PAIR: "1"
       LARAVEL_SQL_REFERENCE_ONLY: '1'
       PHP_INI_SCAN_DIR: ''
       SAKER_FIXTURE_DB_ENGINE: ${{ matrix.engine }}
-      LARAVEL_CLASSIC_FPM_DIAGNOSTIC: '1'
+      LARAVEL_CLASSIC_FPM_DIAGNOSTIC: '0'
       PHRUNNER_BENCH_DSN: ${{ matrix.engine == 'postgres' && 'pgsql:host=127.0.0.1;port=15432;dbname=phrunner_ci;sslmode=disable' || 'mysql:host=127.0.0.1;port=13306;dbname=phrunner_ci;charset=utf8mb4' }}
       PHRUNNER_BENCH_USER: phrunner_ci
       PHRUNNER_BENCH_PASSWORD: phrunner-ci-test-only
@@ -46,7 +46,7 @@ jobs:
           CORE_RUN_ID="$(jq -er .run_id <<<"$manifest")"
           [[ "$CORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$CORE_RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/Tensekai/Tensekai/actions/runs/$CORE_RUN_ID" |
-            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .head_branch == "experiment/classic-fpm-nts" and .conclusion == "success" and .path == ".github/workflows/classic-fpm-nts.yml"'
+            jq -e --arg sha "$CORE_SHA" '.head_sha == $sha and .head_branch == "main" and .conclusion == "success" and .path == ".github/workflows/isekai-core-extensions.yml"'
           printf 'sha=%s\nrun_id=%s\n' "$CORE_SHA" "$CORE_RUN_ID" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
@@ -64,26 +64,27 @@ jobs:
           github-token: ${{ github.token }}
           repository: Tensekai/Tensekai
           run-id: 49773405544
-      - uses: actions/cache@v4
+      - uses: actions/download-artifact@v4
         with:
-          path: .build
-          key: php-embed-zts-ubuntu24-${{ hashFiles('scripts/build-php.sh') }}
-      - name: Build exact candidate and embedded control from its same executable
+          name: consolidated-core
+          path: runtime
+          github-token: ${{ github.token }}
+          repository: Tensekai/Tensekai
+          run-id: ${{ steps.core.outputs.run_id }}
+      - name: Verify exact qualified main binary
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get install -y build-essential pkg-config autoconf bison re2c curl xz-utils libssl-dev libcurl4-openssl-dev libonig-dev libicu-dev libpq-dev libzip-dev libjpeg-dev libpng-dev libfreetype6-dev libsodium-dev libsqlite3-dev zlib1g-dev libxml2-dev wrk
-          rustup toolchain install stable --profile minimal
-          rustup override set stable
-          bash scripts/build-php.sh
-          export PHP_CONFIG="$PWD/.build/php/bin/php-config"
-          cargo build --release --bin phrunner
-          mkdir -p "$RUNNER_TEMP/laravel-php/bin" results runtime
-          ln -s "$PWD/.build/php/bin/php" runtime/php
-          ln -s "$PWD/target/release/phrunner" runtime/tensekai
+          bash scripts/ci-noble-libpq.sh
+          sudo apt-get install -y libxml2-dev libssl-dev libcurl4-openssl-dev libonig-dev libicu-dev libpq-dev libzip-dev libjpeg-dev libpng-dev libfreetype6-dev libsodium-dev libsqlite3-dev zlib1g-dev
+          test "$(cat runtime/core-sha.txt)" = "$(git rev-parse HEAD)"
+          test "$(cat runtime/core-feature.txt)" = core-default
+          (cd runtime && sha256sum -c SHA256SUMS)
+          mv runtime/phrunner runtime/tensekai
+          chmod +x runtime/tensekai runtime/php
+          mkdir -p "$RUNNER_TEMP/laravel-php/bin" results
           ln -s "$PWD/runtime/php" "$RUNNER_TEMP/laravel-php/bin/php"
           echo "TENSEKAI_BENCH_PHP=$PWD/runtime/php" >> "$GITHUB_ENV"
-          printf '%s\n' 'release, stock PHP SDK settings, no PGO' > results/build-profile.txt
       - name: Install package and export the exact Laravel app
         run: |
           set -euo pipefail
@@ -220,6 +221,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-classic-${{ matrix.engine }}-paired-cache-jit
+          name: laravel-classic-${{ matrix.engine }}-native-pool-pair
           path: results
 
