@@ -182,6 +182,32 @@ jobs:
           if ($uri === '/__classic_composer') {header('Content-Type: application/json'); echo '{"ok":true}'; return;}
           if ($profile) define('FIXTURE_CLASSIC_AUTOLOAD_NS', hrtime(true));
           $app = require dirname(__DIR__).'/bootstrap/app.php';
+          if (getenv('SAKER_FIXTURE_DB_ENGINE') === 'mysql') {
+              // Match all arms to the mysqlnd hook's supported PDO session.
+              // These two Laravel options are already the stock PDO defaults.
+              $app->bind('db.connector.mysql', static function () {
+                  return new class extends \Illuminate\Database\Connectors\MySqlConnector {
+                      public function getOptions(array $config)
+                      {
+                          $options = parent::getOptions($config);
+                          foreach ([\PDO::ATTR_CASE => \PDO::CASE_NATURAL, \PDO::ATTR_ORACLE_NULLS => \PDO::NULL_NATURAL] as $option => $default) {
+                              if (($options[$option] ?? null) === $default) {
+                                  unset($options[$option]);
+                              }
+                          }
+                          return $options;
+                      }
+
+                      protected function getHostDsn(array $config)
+                      {
+                          $dsn = parent::getHostDsn($config);
+                          return ($config['charset'] ?? null) === 'utf8mb4' && !preg_match('/(?:^|;)charset=/i', $dsn)
+                              ? $dsn.';charset=utf8mb4'
+                              : $dsn;
+                      }
+                  };
+              });
+          }
           if ($profile) {
               define('FIXTURE_CLASSIC_APP_NS', hrtime(true));
               $app->afterBootstrapping(\Illuminate\Foundation\Bootstrap\BootProviders::class, static function () {
