@@ -21,3 +21,10 @@ jobs:
       - run: composer install --no-interaction --no-progress --no-plugins --no-scripts --prefer-dist
       - run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: composer test --no-interaction
+      - name: Compile routes and dispatch through the packaged adapter
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf -- "$fixture"' EXIT
+          php tests/route-cache.php compile "$fixture"
+          php tests/route-cache.php verify "$fixture"

@@ -16,6 +16,20 @@ if (\Tensekai\Adapters\Laravel\Laravel::serve(fn () => require $appRoot.'/bootst
 
 The same source declaration is used for Classic and Isekai. No `warm`, `sandbox` or runtime flags are passed at the application level. A compatible Tensekai gateway qualifies the entrypoint and chooses the mode. In a verified Isekai worker the entrypoint (including Composer autoload) and neutral application bootstrap run before the snapshot is sealed. The worker dispatches subsequent requests through the registered handler, not the front controller. In Classic, Laravel owns its normal request lifecycle.
 
+## Compile routes at deploy time
+
+Run `php artisan route:cache` from the staged release directory using the
+deployment environment before qualifying or activating the new generation.
+Laravel loads the generated file during application bootstrap. The adapter
+dispatches through Laravel's normal HTTP kernel, including middleware and
+route parameters.
+
+Check the cache in a fresh PHP process. Laravel can memoize its pre-compilation
+cache state in the process that runs the command. Keep any code required by
+cached route handlers available through Composer autoload or application
+bootstrap because Laravel skips the original route registration files when
+loading the cache.
+
 ## Optional Octane worker
 
 For applications that rely on Octane's lifecycle, install the pinned
