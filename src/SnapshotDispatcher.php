@@ -27,15 +27,44 @@ final class SnapshotDispatcher
         $request=Request::create($uri,$method,$form,$cookies,[],$server,$body);
         static $detail=null;
         $detail??=getenv('TENSEI_DETAIL')==='1';
+        $handle=$terminate=0;
+        $response=null;
+        $streamed=false;
         try {
-            [$response,$handle,$terminate]=Lifecycle::dispatch($kernel,$request,$detail);
+            if($detail)$t=hrtime(true);
+            $response=$kernel->handle($request);
+            if($detail)$handle=hrtime(true)-$t;
+            if(!is_string($response->getContent())){
+                if(!function_exists('tensekai_snapshot_stream'))throw new \RuntimeException('Streaming unsupported');
+                if($request->isMethod('HEAD')||in_array($response->getStatusCode(),[204,205,304],true)){
+                    $content='';
+                }else{
+                    $out=[];
+                    foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
+                    $streamed=true;
+                    $ok=\tensekai_snapshot_stream($response->getStatusCode(),$out,static fn()=>$response->sendContent());
+                    $content='';
+                    if(!$ok)$out=[];
+                }
+            }
         } finally {
-            Lifecycle::releaseDatabase($app);
+            try {
+                if($response!==null){
+                    if($detail)$t=hrtime(true);
+                    $kernel->terminate($request,$response);
+                    if($detail)$terminate=hrtime(true)-$t;
+                }
+            } finally {
+                Lifecycle::releaseDatabase($app);
+            }
         }
-        $content=$response->getContent();
-        if(!is_string($content))throw new \RuntimeException('Streaming unsupported');
-        $out=[];
-        foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
+        if($streamed&&!$ok)return [500,[],''];
+        if(!$streamed){
+            $content=$response->getContent();
+            if(!is_string($content))$content='';
+            $out=[];
+            foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
+        }
         // Fourth field is the existing C profiling contract. Laravel does not
         // call the Symfony fixture reset hook; report zero, not a fabricated count.
         return $detail?[$response->getStatusCode(),$out,$content,[$handle,$terminate,0]]:[$response->getStatusCode(),$out,$content];
