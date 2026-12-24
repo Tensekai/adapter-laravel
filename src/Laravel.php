@@ -37,14 +37,16 @@ final class Laravel
             return [$app, $kernel, self::captureNeutralState($app)];
         });
 
-        $register(static function () use ($app, $kernel, $state): void {
-            self::handle($app, $kernel, $state);
+        $profile = getenv('ISEKAI_ADAPTER_PHASE_PROFILE') === '1';
+        $register(static function () use ($app, $kernel, $state, $profile): void {
+            self::handle($app, $kernel, $state, $profile);
         }, true);
         return true;
     }
 
-    private static function handle(Application $app, Kernel $kernel, array $state): void
+    private static function handle(Application $app, Kernel $kernel, array $state, bool $profile): void
     {
+        if ($profile) $prepareStart = hrtime(true);
         // The gateway supplies the request through the native SAPI. Do not
         // read deployment configuration or decode request parameters again.
         $request = Request::capture();
@@ -56,8 +58,10 @@ final class Laravel
         $initialHeaders = headers_list();
         $level = ob_get_level();
         ob_start();
+        if ($profile) $prepare = hrtime(true) - $prepareStart;
         try {
-            [$response] = Lifecycle::dispatch($kernel, $request);
+            [$response, $handle, $terminate] = Lifecycle::dispatch($kernel, $request, $profile);
+            if ($profile) $responseStart = hrtime(true);
             if ($response instanceof StreamedResponse || $response instanceof BinaryFileResponse
                 || $request->hasSession() || session_status() === PHP_SESSION_ACTIVE) {
                 throw new \RuntimeException('Response requires the Classic lifecycle');
@@ -68,11 +72,14 @@ final class Laravel
                 || ob_get_length() !== 0 || headers_list() !== $initialHeaders || headers_sent()) {
                 throw new \RuntimeException('Only buffered Laravel responses are supported');
             }
+            if ($profile) $responseShape = hrtime(true) - $responseStart;
         } finally {
+            if ($profile) $resetStart = hrtime(true);
             try {
                 try {
                     Lifecycle::releaseDatabase($app, $state[6]);
                 } finally {
+                    if ($profile) $released = hrtime(true);
                     try { self::restoreNeutralState($app, $state); }
                     finally { Facade::clearResolvedInstances(); }
                 }
@@ -90,6 +97,16 @@ final class Laravel
         }
         // Never fall back to Classic once a callback has begun. The engine
         // owns verification, rollback and retirement of a failed worker.
+        if ($profile) {
+            $response->headers->set('X-Isekai-Phase', json_encode([
+                'http_prepare'=>$prepare,
+                'kernel_handle'=>$handle,
+                'kernel_terminate'=>$terminate,
+                'kernel_db_release'=>$released - $resetStart,
+                'kernel_reset'=>hrtime(true) - $released,
+                'http_response'=>$responseShape,
+            ], JSON_THROW_ON_ERROR));
+        }
         $response->sendHeaders();
         echo $body;
     }
