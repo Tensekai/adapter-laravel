@@ -11,62 +11,101 @@ use Illuminate\Http\Request;
  */
 final class SnapshotDispatcher
 {
-    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers):array{
-        $server=['SERVER_PROTOCOL'=>'HTTP/1.1','SERVER_NAME'=>'localhost','SERVER_PORT'=>80,'HTTP_HOST'=>'localhost','REMOTE_ADDR'=>'127.0.0.1','HTTP_ACCEPT'=>'application/json'];
-        $cookies=[];$form=[];
-        foreach($headers as [$name,$value]){
-            $key=strtoupper(str_replace('-','_',$name));
-            if($key==='CONTENT_TYPE'||$key==='CONTENT_LENGTH')$server[$key]=$value;
-            else $server['HTTP_'.$key]=$value;
-            if($key==='COOKIE')foreach(explode(';',$value) as $part){
-                $kv=explode('=',trim($part),2);
-                if(count($kv)===2)$cookies[urldecode($kv[0])]=urldecode($kv[1]);
-            }
-        }
-        if($method==='POST'&&str_starts_with($server['CONTENT_TYPE']??'','application/x-www-form-urlencoded'))parse_str($body,$form);
-        $request=Request::create($uri,$method,$form,$cookies,[],$server,$body);
-        static $detail=null;
-        $detail??=getenv('TENSEI_DETAIL')==='1';
-        $handle=$terminate=0;
-        $response=null;
-        $streamed=false;
-        try {
-            if($detail)$t=hrtime(true);
-            $response=$kernel->handle($request);
-            if($detail)$handle=hrtime(true)-$t;
-            if(!is_string($response->getContent())){
-                if(!function_exists('tensekai_snapshot_stream'))throw new \RuntimeException('Streaming unsupported');
-                if($request->isMethod('HEAD')||in_array($response->getStatusCode(),[204,205,304],true)){
-                    $content='';
-                }else{
-                    $out=[];
-                    foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
-                    $streamed=true;
-                    $ok=\tensekai_snapshot_stream($response->getStatusCode(),$out,static fn()=>$response->sendContent());
-                    $content='';
-                    if(!$ok)$out=[];
+    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null):array{
+        $previous=null;
+        if($serverMetadata===null){
+            $server=['SERVER_PROTOCOL'=>'HTTP/1.1','SERVER_NAME'=>'localhost','SERVER_PORT'=>80,'HTTP_HOST'=>'localhost','REMOTE_ADDR'=>'127.0.0.1','HTTP_ACCEPT'=>'application/json'];
+            $cookies=[];$form=[];
+            foreach($headers as [$name,$value]){
+                $key=strtoupper(str_replace('-','_',$name));
+                if($key==='CONTENT_TYPE'||$key==='CONTENT_LENGTH')$server[$key]=$value;
+                else $server['HTTP_'.$key]=$value;
+                if($key==='COOKIE')foreach(explode(';',$value) as $part){
+                    $kv=explode('=',trim($part),2);
+                    if(count($kv)===2)$cookies[urldecode($kv[0])]=urldecode($kv[1]);
                 }
             }
-        } finally {
+            if($method==='POST'&&str_starts_with($server['CONTENT_TYPE']??'','application/x-www-form-urlencoded'))parse_str($body,$form);
+            $request=Request::create($uri,$method,$form,$cookies,[],$server,$body);
+        }else{
+            // The ingress owns authority, scheme, protocol and CGI normalization.
+            // Never derive trusted server fields from a request header.
+            $server=$serverMetadata;
+            if(($server['REQUEST_METHOD']??null)!==$method||($server['REQUEST_URI']??null)!==$uri)
+                throw new \RuntimeException('Invalid snapshot request metadata');
+            $type=strtolower(trim(explode(';',$server['CONTENT_TYPE']??'')[0]));
+            if(str_starts_with($type,'multipart/'))return [415,[],''];
+            parse_str($server['QUERY_STRING']??'',$query);
+            $form=[];
+            if($type==='application/x-www-form-urlencoded'&&in_array($method,['POST','PUT','PATCH','DELETE'],true))
+                parse_str($body,$form);
+            $cookies=[];
+            foreach(explode(';',$server['HTTP_COOKIE']??'') as $part){
+                $pair=explode('=',trim($part),2);
+                if(count($pair)!==2||$pair[0]==='')continue;
+                $name=str_replace(['.',' '],'_',rawurldecode($pair[0]));
+                if(str_contains($name,'['))return [501,[],''];
+                if(!array_key_exists($name,$cookies))$cookies[$name]=rawurldecode($pair[1]);
+            }
+            $request=new Request($query,$form,[],$cookies,[],$server,$body);
+            $fields=[];
+            foreach($headers as [$name,$value])$fields[strtolower($name)][]=$value;
+            foreach($fields as $name=>$values)$request->headers->set($name,$values);
+            $previous=[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST];
+            $_SERVER=$server;$_GET=$query;$_POST=$method==='POST'?$form:[];$_COOKIE=$cookies;$_FILES=[];
+            $_REQUEST=[];
+            foreach(str_split(ini_get('request_order')?:ini_get('variables_order')) as $source){
+                if($source==='G')$_REQUEST=array_replace_recursive($_REQUEST,$_GET);
+                if($source==='P')$_REQUEST=array_replace_recursive($_REQUEST,$_POST);
+                if($source==='C')$_REQUEST=array_replace_recursive($_REQUEST,$_COOKIE);
+            }
+        }
+        try {
+            static $detail=null;
+            $detail??=getenv('TENSEI_DETAIL')==='1';
+            $handle=$terminate=0;
+            $response=null;
+            $streamed=false;
             try {
-                if($response!==null){
-                    if($detail)$t=hrtime(true);
-                    $kernel->terminate($request,$response);
-                    if($detail)$terminate=hrtime(true)-$t;
+                if($detail)$t=hrtime(true);
+                $response=$kernel->handle($request);
+                if($detail)$handle=hrtime(true)-$t;
+                if(!is_string($response->getContent())){
+                    if(!function_exists('tensekai_snapshot_stream'))throw new \RuntimeException('Streaming unsupported');
+                    if($request->isMethod('HEAD')||in_array($response->getStatusCode(),[204,205,304],true)){
+                        $content='';
+                    }else{
+                        $out=[];
+                        foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
+                        $streamed=true;
+                        $ok=\tensekai_snapshot_stream($response->getStatusCode(),$out,static fn()=>$response->sendContent());
+                        $content='';
+                        if(!$ok)$out=[];
+                    }
                 }
             } finally {
-                Lifecycle::releaseDatabase($app);
+                try {
+                    if($response!==null){
+                        if($detail)$t=hrtime(true);
+                        $kernel->terminate($request,$response);
+                        if($detail)$terminate=hrtime(true)-$t;
+                    }
+                } finally {
+                    Lifecycle::releaseDatabase($app);
+                }
             }
+            if($streamed&&!$ok)return [500,[],''];
+            if(!$streamed){
+                $content=$response->getContent();
+                if(!is_string($content))$content='';
+                $out=[];
+                foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
+            }
+            // Fourth field is the existing C profiling contract. Laravel does not
+            // call the Symfony fixture reset hook; report zero, not a fabricated count.
+            return $detail?[$response->getStatusCode(),$out,$content,[$handle,$terminate,0]]:[$response->getStatusCode(),$out,$content];
+        } finally {
+            if($previous!==null)[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST]=$previous;
         }
-        if($streamed&&!$ok)return [500,[],''];
-        if(!$streamed){
-            $content=$response->getContent();
-            if(!is_string($content))$content='';
-            $out=[];
-            foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
-        }
-        // Fourth field is the existing C profiling contract. Laravel does not
-        // call the Symfony fixture reset hook; report zero, not a fabricated count.
-        return $detail?[$response->getStatusCode(),$out,$content,[$handle,$terminate,0]]:[$response->getStatusCode(),$out,$content];
     }
 }

@@ -20,6 +20,25 @@ final class Laravel
      */
     public static function serve(callable $factory): bool
     {
+        if (getenv('TENSEKAI_RUNTIME_MODE', true) !== 'classic'
+            && function_exists('tensekai_snapshot_registration')
+            && (new \ReflectionFunction('tensekai_snapshot_registration'))->isInternal()
+            && function_exists('tensekai_snapshot_register')
+            && (new \ReflectionFunction('tensekai_snapshot_register'))->isInternal()
+            && \tensekai_snapshot_registration()) {
+            $app = $factory();
+            if (!$app instanceof Application) throw new \UnexpectedValueException('Expected a Laravel application from bootstrap');
+            Application::setInstance($app);
+            Facade::clearResolvedInstances();
+            Facade::setFacadeApplication($app);
+            $kernel = Lifecycle::bootstrap($app, Request::create('http://localhost/'));
+            Lifecycle::materializeNeutralServices($app);
+            if (!\tensekai_snapshot_register(static fn(string $method,string $uri,string $body,array $headers,array $server): array =>
+                SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server))) {
+                throw new \RuntimeException('Snapshot registration failed');
+            }
+            return true;
+        }
         $hooks = NativeRegistration::hooks();
         if ($hooks === null) return false;
         [$once, $register] = $hooks;
