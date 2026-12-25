@@ -8,6 +8,11 @@
     "laravel/framework": "^13.0",
     "symfony/http-foundation": "^8.0"
   },
+  "extra": {
+    "tensekai": {
+      "snapshot-abi": 1
+    }
+  },
   "autoload": {
     "psr-4": {
       "Tensekai\\Adapters\\Laravel\\": "src/"

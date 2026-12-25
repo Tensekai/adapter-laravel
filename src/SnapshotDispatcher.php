@@ -34,9 +34,16 @@ final class SnapshotDispatcher
             if(($server['REQUEST_METHOD']??null)!==$method||($server['REQUEST_URI']??null)!==$uri)
                 throw new \RuntimeException('Invalid snapshot request metadata');
             $type=strtolower(trim(explode(';',$server['CONTENT_TYPE']??'')[0]));
-            if(str_starts_with($type,'multipart/'))return [415,[],''];
+            if(str_starts_with($type,'multipart/')&&$type!=='multipart/form-data')return [415,[],''];
             parse_str($server['QUERY_STRING']??'',$query);
-            $form=[];
+            $form=[];$files=[];
+            if($type==='multipart/form-data'){
+                try {[$form,$files]=request_parse_body();}
+                catch (\RequestParseBodyException) {return [400,[],''];}
+                // The native parser consumed the multipart input and owns
+                // all temporary files until the logical request completes.
+                $body='';
+            }
             if($type==='application/x-www-form-urlencoded'&&in_array($method,['POST','PUT','PATCH','DELETE'],true))
                 parse_str($body,$form);
             $cookies=[];
@@ -47,12 +54,12 @@ final class SnapshotDispatcher
                 if(str_contains($name,'['))return [501,[],''];
                 if(!array_key_exists($name,$cookies))$cookies[$name]=rawurldecode($pair[1]);
             }
-            $request=new Request($query,$form,[],$cookies,[],$server,$body);
+            $request=new Request($query,$form,[],$cookies,$files,$server,$body);
             $fields=[];
             foreach($headers as [$name,$value])$fields[strtolower($name)][]=$value;
             foreach($fields as $name=>$values)$request->headers->set($name,$values);
             $previous=[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST];
-            $_SERVER=$server;$_GET=$query;$_POST=$method==='POST'?$form:[];$_COOKIE=$cookies;$_FILES=[];
+            $_SERVER=$server;$_GET=$query;$_POST=$method==='POST'?$form:[];$_COOKIE=$cookies;$_FILES=$files;
             $_REQUEST=[];
             foreach(str_split(ini_get('request_order')?:ini_get('variables_order')) as $source){
                 if($source==='G')$_REQUEST=array_replace_recursive($_REQUEST,$_GET);
