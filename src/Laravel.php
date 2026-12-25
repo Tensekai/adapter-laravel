@@ -33,8 +33,9 @@ final class Laravel
             Facade::setFacadeApplication($app);
             $kernel = Lifecycle::bootstrap($app, Request::create('http://localhost/'));
             Lifecycle::materializeNeutralServices($app);
+            $nativeLifecycle = function_exists('tensekai_snapshot_cleanup') && (new \ReflectionFunction('tensekai_snapshot_cleanup'))->isInternal();
             if (!\tensekai_snapshot_register(static fn(string $method,string $uri,string $body,array $headers,array $server): array =>
-                SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server))) {
+                SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server,$nativeLifecycle))) {
                 throw new \RuntimeException('Snapshot registration failed');
             }
             return true;

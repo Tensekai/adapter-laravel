@@ -11,7 +11,9 @@ use Illuminate\Http\Request;
  */
 final class SnapshotDispatcher
 {
-    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null):array{
+    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null, bool $nativeLifecycle=false):array{
+        if($nativeLifecycle&&!\tensekai_snapshot_cleanup(static fn()=>Lifecycle::releaseDatabase($app)))
+            throw new \RuntimeException('Native Laravel cleanup registration failed');
         $previous=null;
         if($serverMetadata===null){
             $server=['SERVER_PROTOCOL'=>'HTTP/1.1','SERVER_NAME'=>'localhost','SERVER_PORT'=>80,'HTTP_HOST'=>'localhost','REMOTE_ADDR'=>'127.0.0.1','HTTP_ACCEPT'=>'application/json'];
@@ -98,7 +100,7 @@ final class SnapshotDispatcher
                         if($detail)$terminate=hrtime(true)-$t;
                     }
                 } finally {
-                    Lifecycle::releaseDatabase($app);
+                    if(!$nativeLifecycle)Lifecycle::releaseDatabase($app);
                 }
             }
             if($streamed&&!$ok)return [500,[],''];
@@ -112,7 +114,7 @@ final class SnapshotDispatcher
             // call the Symfony fixture reset hook; report zero, not a fabricated count.
             return $detail?[$response->getStatusCode(),$out,$content,[$handle,$terminate,0]]:[$response->getStatusCode(),$out,$content];
         } finally {
-            if($previous!==null)[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST]=$previous;
+            if(!$nativeLifecycle&&$previous!==null)[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST]=$previous;
         }
     }
 }
