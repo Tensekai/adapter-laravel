@@ -87,7 +87,7 @@ final class LaravelSandbox
                         CurrentApplication::set($root);
                     }
                     // Unlike Octane's transport Worker, do not swallow errors
-                    // after handling: Saker must recycle on cleanup failure.
+                    // after handling: Tensekai must recycle on cleanup failure.
                     if ($root->bound(Dispatcher::class)) {
                         $root->make(Dispatcher::class)->dispatch(new OperationReleased($root));
                     }

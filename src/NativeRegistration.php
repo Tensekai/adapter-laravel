@@ -10,7 +10,7 @@ final class NativeRegistration
         $mode = getenv('TENSEKAI_RUNTIME_MODE', true);
         if ($mode === 'classic') return null;
         $hooks = null;
-        foreach ([['tensekai_once','tensekai_request'], ['phrunner_run_once','phrunner_on_request']] as $pair) {
+        foreach ([['tensekai_run_once','tensekai_on_request']] as $pair) {
             foreach ($pair as $hook) {
                 if (!function_exists($hook) || !(new \ReflectionFunction($hook))->isInternal()) continue 2;
             }
