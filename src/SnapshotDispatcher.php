@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
  */
 final class SnapshotDispatcher
 {
-    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null, bool $nativeLifecycle=false):array{
+    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null, bool $nativeLifecycle=false, bool $canonicalHeaders=false):array{
         if($nativeLifecycle&&!\tensekai_snapshot_cleanup(static fn()=>Lifecycle::releaseDatabase($app)))
             throw new \RuntimeException('Native Laravel cleanup registration failed');
         $previous=null;
@@ -35,9 +35,11 @@ final class SnapshotDispatcher
             $server=$serverMetadata;
             if(($server['REQUEST_METHOD']??null)!==$method||($server['REQUEST_URI']??null)!==$uri)
                 throw new \RuntimeException('Invalid snapshot request metadata');
-            $type=strtolower(trim(explode(';',$server['CONTENT_TYPE']??'')[0]));
+            $contentType=$server['CONTENT_TYPE']??'';
+            $type=$contentType===''?'':strtolower(trim(explode(';',$contentType,2)[0]));
             if(str_starts_with($type,'multipart/')&&$type!=='multipart/form-data')return [415,[],''];
-            parse_str($server['QUERY_STRING']??'',$query);
+            $query=[];
+            if(($queryString=$server['QUERY_STRING']??'')!=='')parse_str($queryString,$query);
             $form=[];$files=[];
             if($type==='multipart/form-data'){
                 try {[$form,$files]=request_parse_body();}
@@ -49,7 +51,7 @@ final class SnapshotDispatcher
             if($type==='application/x-www-form-urlencoded'&&in_array($method,['POST','PUT','PATCH','DELETE'],true))
                 parse_str($body,$form);
             $cookies=[];
-            foreach(explode(';',$server['HTTP_COOKIE']??'') as $part){
+            if(($cookieHeader=$server['HTTP_COOKIE']??'')!=='')foreach(explode(';',$cookieHeader) as $part){
                 $pair=explode('=',trim($part),2);
                 if(count($pair)!==2||$pair[0]==='')continue;
                 $name=str_replace(['.',' '],'_',rawurldecode($pair[0]));
@@ -57,16 +59,26 @@ final class SnapshotDispatcher
                 if(!array_key_exists($name,$cookies))$cookies[$name]=rawurldecode($pair[1]);
             }
             $request=new Request($query,$form,[],$cookies,$files,$server,$body);
-            $fields=[];
-            foreach($headers as [$name,$value])$fields[strtolower($name)][]=$value;
-            foreach($fields as $name=>$values)$request->headers->set($name,$values);
+            // In the native canonical ABI both vectors come from the same
+            // Rust ingress map; ServerBag has already normalized these fields.
+            // Fall back to the original overlay on any ambiguity or special
+            // authorization/CGI alias. The default API remains unchanged.
+            if(!$canonicalHeaders||isset($server['HTTP_CONTENT_LENGTH'],$server['CONTENT_LENGTH'])
+                ||isset($server['HTTP_CONTENT_TYPE'],$server['CONTENT_TYPE'])
+                ||isset($server['HTTP_PHP_AUTH_USER'])||isset($server['HTTP_PHP_AUTH_PW'])
+                ||isset($server['HTTP_PHP_AUTH_DIGEST'])||isset($server['PHP_AUTH_USER'])
+                ||isset($server['PHP_AUTH_PW'])||isset($server['PHP_AUTH_DIGEST'])
+                ||isset($server['REDIRECT_HTTP_AUTHORIZATION'])){
+                $fields=[];
+                foreach($headers as [$name,$value])$fields[strtolower($name)][]=$value;
+                foreach($fields as $name=>$values)$request->headers->set($name,$values);
+            }
             $previous=[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST];
             $_SERVER=$server;$_GET=$query;$_POST=$method==='POST'?$form:[];$_COOKIE=$cookies;$_FILES=$files;
             $_REQUEST=[];
             foreach(str_split(ini_get('request_order')?:ini_get('variables_order')) as $source){
-                if($source==='G')$_REQUEST=array_replace_recursive($_REQUEST,$_GET);
-                if($source==='P')$_REQUEST=array_replace_recursive($_REQUEST,$_POST);
-                if($source==='C')$_REQUEST=array_replace_recursive($_REQUEST,$_COOKIE);
+                $values=match($source){'G'=>$_GET,'P'=>$_POST,'C'=>$_COOKIE,default=>[]};
+                if($values!==[])$_REQUEST=$_REQUEST===[]?$values:array_replace_recursive($_REQUEST,$values);
             }
         }
         try {
