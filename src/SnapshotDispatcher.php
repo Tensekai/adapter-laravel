@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
  */
 final class SnapshotDispatcher
 {
-    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null, bool $nativeLifecycle=false, bool $canonicalHeaders=false, bool $nativeGlobalRestore=false):array{
+    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null, bool $nativeLifecycle=false, bool $canonicalHeaders=false, bool $nativeGlobalRestore=false,bool $nativeShutdown=false):array{
         if($nativeGlobalRestore&&(!$canonicalHeaders||!function_exists('tensekai_snapshot_registration')||!(new \ReflectionFunction('tensekai_snapshot_registration'))->isInternal()||\tensekai_snapshot_registration()))
             throw new \RuntimeException('Native world restoration required');
         if($nativeLifecycle&&!\tensekai_snapshot_cleanup(static fn()=>Lifecycle::releaseDatabase($app)))
@@ -39,13 +39,13 @@ final class SnapshotDispatcher
                 throw new \RuntimeException('Invalid snapshot request metadata');
             $contentType=$server['CONTENT_TYPE']??'';
             $type=$contentType===''?'':strtolower(trim(explode(';',$contentType,2)[0]));
-            if(str_starts_with($type,'multipart/')&&$type!=='multipart/form-data')return [415,[],''];
+            if(str_starts_with($type,'multipart/')&&$type!=='multipart/form-data'){if($nativeShutdown&&\tensekai_snapshot_finalize_shutdown()!==null&&!$nativeLifecycle)Lifecycle::releaseDatabase($app);return [415,[],''];}
             $query=[];
             if(($queryString=$server['QUERY_STRING']??'')!=='')parse_str($queryString,$query);
             $form=[];$files=[];
             if($type==='multipart/form-data'){
                 try {[$form,$files]=request_parse_body();}
-                catch (\RequestParseBodyException) {return [400,[],''];}
+                catch (\RequestParseBodyException) {if($nativeShutdown&&\tensekai_snapshot_finalize_shutdown()!==null&&!$nativeLifecycle)Lifecycle::releaseDatabase($app);return [400,[],''];}
                 // The native parser consumed the multipart input and owns
                 // all temporary files until the logical request completes.
                 $body='';
@@ -57,7 +57,7 @@ final class SnapshotDispatcher
                 $pair=explode('=',trim($part),2);
                 if(count($pair)!==2||$pair[0]==='')continue;
                 $name=str_replace(['.',' '],'_',rawurldecode($pair[0]));
-                if(str_contains($name,'['))return [501,[],''];
+                if(str_contains($name,'[')){if($nativeShutdown&&\tensekai_snapshot_finalize_shutdown()!==null&&!$nativeLifecycle)Lifecycle::releaseDatabase($app);return [501,[],''];}
                 if(!array_key_exists($name,$cookies))$cookies[$name]=rawurldecode($pair[1]);
             }
             $request=new Request($query,$form,[],$cookies,$files,$server,$body);
@@ -120,12 +120,20 @@ final class SnapshotDispatcher
                     if(!$nativeLifecycle)Lifecycle::releaseDatabase($app);
                 }
             }
-            if($streamed&&!$ok)return [500,[],''];
+            if($streamed&&!$ok){if($nativeShutdown&&\tensekai_snapshot_finalize_shutdown()!==null&&!$nativeLifecycle)Lifecycle::releaseDatabase($app);return [500,[],''];}
             if(!$streamed){
                 $content=$response->getContent();
                 if(!is_string($content))$content='';
                 $out=[];
                 foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
+            }
+            if($nativeShutdown){
+                $tail=\tensekai_snapshot_finalize_shutdown();
+                if($tail!==null){
+                    if(!$streamed&&!$request->isMethod('HEAD')&&!in_array($response->getStatusCode(),[204,205,304],true))
+                        $content.=$tail;
+                    if(!$nativeLifecycle)Lifecycle::releaseDatabase($app);
+                }
             }
             // Fourth field is the existing C profiling contract. Laravel does not
             // call the Symfony fixture reset hook; report zero, not a fabricated count.

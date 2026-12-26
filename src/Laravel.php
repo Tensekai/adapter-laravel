@@ -44,8 +44,10 @@ final class Laravel
             $canonical = function_exists('tensekai_snapshot_canonical_metadata')
                 && (new \ReflectionFunction('tensekai_snapshot_canonical_metadata'))->isInternal()
                 && \tensekai_snapshot_canonical_metadata();
+            $nativeShutdown=function_exists('tensekai_snapshot_finalize_shutdown')
+                && (new \ReflectionFunction('tensekai_snapshot_finalize_shutdown'))->isInternal();
             $handler=static fn(string $method,string $uri,string $body,array $headers,array $server): array =>
-                SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server,$nativeLifecycle,$canonical);
+                SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server,$nativeLifecycle,$canonical,false,$nativeShutdown);
             $registered=$canonical ? \tensekai_snapshot_register($handler,true) : \tensekai_snapshot_register($handler);
             if (!$registered) {
                 throw new \RuntimeException('Snapshot registration failed');
