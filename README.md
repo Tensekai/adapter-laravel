@@ -18,8 +18,10 @@ The same source declaration is used for Classic and Isekai. No `warm`, `sandbox`
 
 ### Optional neutral initialization
 
+By default the snapshot adapter prepares Laravel's framework code using a separate in-memory application and an internal neutral route. It never dispatches an application's actual routes or middleware.
+
 The second argument of `Laravel::serve($factory, $neutralWarmup)` is an
-optional developer-supplied callback receiving the application and its booted
+optional replacement developer-supplied callback receiving the application and its booted
 HTTP kernel. It runs once per world before snapshot registration, never on
 ordinary requests or Classic. Use it only to prepare neutral, immutable
 services. Do not use live user data, sessions, writes, or arbitrary HTTP routes;

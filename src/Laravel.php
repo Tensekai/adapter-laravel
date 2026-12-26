@@ -26,6 +26,10 @@ final class Laravel
             && function_exists('tensekai_snapshot_register')
             && (new \ReflectionFunction('tensekai_snapshot_register'))->isInternal()
             && \tensekai_snapshot_registration()) {
+            // Warm framework code without touching the application's routes,
+            // middleware, providers or event listeners. An explicit developer
+            // initializer may replace this neutral isolated training.
+            if ($neutralWarmup === null) NeutralWarmup::prepare();
             $app = $factory();
             if (!$app instanceof Application) throw new \UnexpectedValueException('Expected a Laravel application from bootstrap');
             Application::setInstance($app);
