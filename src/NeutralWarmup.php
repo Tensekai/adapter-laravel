@@ -92,4 +92,62 @@ final class NeutralWarmup
             gc_collect_cycles();
         }
     }
+    // Resolve only framework-owned bindings. A replaced service or custom
+    // driver is never guessed or called by automatic initialization.
+    private static function stockBinding(Application $app,string $abstract,string $provider): bool
+    {
+        $binding=$app->getBindings()[$app->getAlias($abstract)]['concrete']??null;
+        return $binding instanceof \Closure &&
+            (new \ReflectionFunction($binding))->getFileName()===(new \ReflectionClass($provider))->getFileName();
+    }
+
+    public static function materializeStockServices(Application $app): void
+    {
+        if (self::stockBinding($app,'cookie',\Illuminate\Cookie\CookieServiceProvider::class)) {
+            $cookie=$app->make('cookie');
+            if ($cookie::class===\Illuminate\Cookie\CookieJar::class) {
+                for($i=0;$i<64;$i++) $cookie->queued('__tensekai_neutral');
+            }
+        }
+        if (self::stockBinding($app,\Illuminate\Contracts\Routing\ResponseFactory::class,\Illuminate\Routing\RoutingServiceProvider::class)) {
+            $factory=$app->make(\Illuminate\Contracts\Routing\ResponseFactory::class);
+            if ($factory::class===\Illuminate\Routing\ResponseFactory::class) {
+                for($i=0;$i<64;$i++) $factory->json(['neutral'=>true]);
+            }
+        }
+        // The standard in-memory session profile can be materialized without
+        // opening a connection or accessing a stored identity. Leave database,
+        // Redis, file and custom session/auth providers to explicit initialization.
+        $config=$app->make('config');
+        if ($config::class!==Repository::class || $config->get('session.driver')!=='array'
+            || !self::stockBinding($app,'session',\Illuminate\Session\SessionServiceProvider::class)
+            || !self::stockBinding($app,'session.store',\Illuminate\Session\SessionServiceProvider::class)
+            || !self::stockBinding($app,'auth',\Illuminate\Auth\AuthServiceProvider::class)
+            || !self::stockBinding($app,'cookie',\Illuminate\Cookie\CookieServiceProvider::class)) return;
+        $auth=$app->make('auth');
+        if ($auth::class!==\Illuminate\Auth\AuthManager::class) return;
+        $creators=(static fn($auth)=>[$auth->customCreators,$auth->customProviderCreators])
+            ->bindTo(null,\Illuminate\Auth\AuthManager::class)($auth);
+        $name=$auth->getDefaultDriver();
+        $guardConfig=$config->get('auth.guards.'.$name);
+        if ($creators!==[[],[]] || !is_array($guardConfig) || ($guardConfig['driver']??null)!=='session') return;
+        $provider=$config->get('auth.providers.'.($guardConfig['provider']??''));
+        if (!is_array($provider)||($provider['driver']??null)!=='eloquent') return;
+        if (!self::stockBinding($app,'hash',\Illuminate\Hashing\HashServiceProvider::class)
+            && ($app->getDeferredServices()['hash']??null)!==\Illuminate\Hashing\HashServiceProvider::class) return;
+        $sessions=$app->make('session');
+        if ($sessions::class!==\Illuminate\Session\SessionManager::class) return;
+        $custom=(static fn($manager)=>$manager->customCreators)->bindTo(null,\Illuminate\Support\Manager::class)($sessions);
+        if ($custom!==[]) return;
+        $session=$app->make('session.store');
+        if ($session::class!==\Illuminate\Session\Store::class
+            || $session->getHandler()::class!==\Illuminate\Session\ArraySessionHandler::class
+            || $session->all()!==[] || $app->make('request')->cookies->all()!==[]) return;
+        $guard=$auth->guard($name);
+        if ($guard::class!==\Illuminate\Auth\SessionGuard::class) return;
+        for($i=0;$i<64;$i++) {
+            if ($guard->id()!==null) throw new \RuntimeException('Neutral auth initialization found an identity');
+        }
+    }
+
 }
