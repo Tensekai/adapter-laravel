@@ -1,10 +1,10 @@
-# Tensekai Laravel adapter
+# Laravel Maseki for Tensekai
 
-Standalone Composer adapter for Laravel 13 and PHP 8.5+. The native and upstream Octane entrypoints are included in the combined production qualification.
+Official independent Composer package for Laravel 13 and PHP 8.5+. Maseki (魔石, magic stone) connects Laravel to the isolated Isekai runtime. The initial tested framework/version and engine checkpoint are not a universal compatibility promise.
 
 ## Application setup
 
-1. Install `tensekai/adapter-laravel`.
+1. Install `tensekai/adapter-laravel` through Composer using the approved package version from this repository. Stable package publication and broader version qualification are separate milestones.
 2. Add `isekai=true` to the **application's** `Madosho`, in the configured Laravel root (normally the directory containing `composer.json` and `bootstrap/app.php`). Do not put it in the public document root. The package does not create or bundle a Madosho.
 3. After Composer autoload in the configured front controller, and before Laravel's normal request-handling code, add:
 
@@ -26,9 +26,9 @@ services. Do not use live user data, sessions, writes, or arbitrary HTTP routes;
 the engine does not automatically replay application traffic to warm it.
 A failure prevents snapshot registration.
 
-## Compile routes at deploy time
+## Optional framework route cache (not a Tensekai default)
 
-Run `php artisan route:cache` from the staged release directory using the
+If your application already uses Laravel's supported route cache, run `php artisan route:cache` from the staged release directory using the
 deployment environment before qualifying or activating the new generation.
 Laravel loads the generated file during application bootstrap. The adapter
 dispatches through Laravel's normal HTTP kernel, including middleware and
@@ -62,6 +62,13 @@ See [verified results and limitations](benchmarks/results/2026-12-21.md).
 
 ## Verification boundary
 
-The package check covers API shape and fallback on stock PHP. The engine must still recognize and qualify the Composer-loaded entrypoint, provide the native callbacks in its verified worker, and route only supported requests. Sessions, uploads, streamed/binary responses and incompatible applications must stay on Classic. No failed native dispatch is replayed. The historical standalone gateway benchmark used a pinned earlier package and fixture; do not quote those results for the complete SAPI.
+The [v0.3.0-rc.1 unified engine](https://github.com/Tensekai/Tensekai/releases/tag/v0.3.0-rc.1) qualified this package's registered Laravel path at the exact pinned source. [Actual package lifecycle CI](https://github.com/Tensekai/Tensekai/actions/runs/51961190056) covers native sessions and shutdown callbacks, declared streaming, and mixed applications; separate native upload and dual database pool checks cover the checkpoint. These tests do not certify every middleware, session driver, PHP extension or Octane-specific combination. An admitted application never replays a request in Classic after dispatch.
 
-The original bundled callback adapter remains in the engine while this path is qualified; this branch is not a Packagist release. Source attribution and license are retained.
+Normal Isekai APIs are buffered. Declare dynamic streaming routes in Madosho, for example:
+
+~~~toml
+isekai = true
+streaming_routes = ["/events", "/reports/download"]
+~~~
+
+Classic streaming requires no declaration. Static file serving bypasses PHP. Do not use a request header to force streaming. See the [Tensekai manual](https://github.com/Tensekai/Tensekai/tree/main/docs/manual). No automated replay of user requests for warmup; no claim of a stable Packagist release yet. MIT attribution retained.
