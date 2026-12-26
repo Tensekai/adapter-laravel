@@ -35,7 +35,7 @@ final class SnapshotDispatcher
             $server=$serverMetadata;
             if(($server['REQUEST_METHOD']??null)!==$method||($server['REQUEST_URI']??null)!==$uri)
                 throw new \RuntimeException('Invalid snapshot request metadata');
-            $type=strtolower(trim(explode(';',$server['CONTENT_TYPE']??'')[0]));
+            $type=strtolower(trim(explode(';',$server['CONTENT_TYPE']??'',2)[0]));
             if(str_starts_with($type,'multipart/')&&$type!=='multipart/form-data')return [415,[],''];
             parse_str($server['QUERY_STRING']??'',$query);
             $form=[];$files=[];
@@ -60,7 +60,7 @@ final class SnapshotDispatcher
             $fields=[];
             foreach($headers as [$name,$value])$fields[strtolower($name)][]=$value;
             foreach($fields as $name=>$values)$request->headers->set($name,$values);
-            $previous=[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST];
+            if(!$nativeLifecycle)$previous=[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST];
             $_SERVER=$server;$_GET=$query;$_POST=$method==='POST'?$form:[];$_COOKIE=$cookies;$_FILES=$files;
             $_REQUEST=[];
             foreach(str_split(ini_get('request_order')?:ini_get('variables_order')) as $source){
