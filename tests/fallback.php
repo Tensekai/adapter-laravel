@@ -14,12 +14,12 @@ function tensekai_request(callable $callback, bool $native = false): never { thr
 $factory = static fn () => throw new LogicException('Unexpected application bootstrap on stock PHP');
 foreach (['TENSEKAI_RUNTIME_MODE', 'TENSEKAI_RUNTIME_MODE=classic', 'TENSEKAI_RUNTIME_MODE=isekai'] as $env) {
     putenv($env);
-    if (Laravel::serve($factory) !== false || Octane::serve(__DIR__) !== false) {
+    if (Laravel::serve($factory) !== false || Laravel::serve($factory,static fn()=>throw new LogicException('Unexpected neutral warmup on stock PHP'))!==false || Octane::serve(__DIR__) !== false) {
         throw new RuntimeException('Expected stock PHP to continue the Laravel entrypoint');
     }
 }
 $method = new ReflectionMethod(Laravel::class, 'serve');
-if ($method->getNumberOfParameters() !== 1) {
-    throw new RuntimeException('The entrypoint must have exactly one parameter');
+if ($method->getNumberOfRequiredParameters() !== 1 || $method->getNumberOfParameters() !== 2 || !$method->getParameters()[1]->isOptional()) {
+    throw new RuntimeException('Expected one required factory and one optional explicit neutral warmup');
 }
 echo "One-call API and stock PHP fallback passed\n";
