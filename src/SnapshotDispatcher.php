@@ -11,7 +11,9 @@ use Illuminate\Http\Request;
  */
 final class SnapshotDispatcher
 {
-    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null, bool $nativeLifecycle=false, bool $canonicalHeaders=false):array{
+    public static function dispatch(\Illuminate\Foundation\Application $app, \Illuminate\Contracts\Http\Kernel $kernel, string $method,string $uri,string $body,array $headers, ?array $serverMetadata=null, bool $nativeLifecycle=false, bool $canonicalHeaders=false, bool $nativeGlobalRestore=false):array{
+        if($nativeGlobalRestore&&(!$canonicalHeaders||!function_exists('tensekai_snapshot_registration')||!(new \ReflectionFunction('tensekai_snapshot_registration'))->isInternal()||\tensekai_snapshot_registration()))
+            throw new \RuntimeException('Native world restoration required');
         if($nativeLifecycle&&!\tensekai_snapshot_cleanup(static fn()=>Lifecycle::releaseDatabase($app)))
             throw new \RuntimeException('Native Laravel cleanup registration failed');
         $previous=null;
@@ -73,7 +75,10 @@ final class SnapshotDispatcher
                 foreach($headers as [$name,$value])$fields[strtolower($name)][]=$value;
                 foreach($fields as $name=>$values)$request->headers->set($name,$values);
             }
-            $previous=[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST];
+            // The qualified native world restores these exact arrays and their
+            // references before admitting another request. Outside that ABI,
+            // retain the original save/restore behavior.
+            if(!$nativeGlobalRestore)$previous=[$_SERVER,$_GET,$_POST,$_COOKIE,$_FILES,$_REQUEST];
             $_SERVER=$server;$_GET=$query;$_POST=$method==='POST'?$form:[];$_COOKIE=$cookies;$_FILES=$files;
             $_REQUEST=[];
             foreach(str_split(ini_get('request_order')?:ini_get('variables_order')) as $source){
