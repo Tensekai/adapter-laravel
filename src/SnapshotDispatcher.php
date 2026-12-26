@@ -92,21 +92,27 @@ final class SnapshotDispatcher
             $handle=$terminate=0;
             $response=null;
             $streamed=false;
+            $streamRejected=false;
+            $ok=true;
             try {
                 if($detail)$t=hrtime(true);
                 $response=$kernel->handle($request);
                 if($detail)$handle=hrtime(true)-$t;
                 if(!is_string($response->getContent())){
-                    if(!function_exists('tensekai_snapshot_stream'))throw new \RuntimeException('Streaming unsupported');
-                    if($request->isMethod('HEAD')||in_array($response->getStatusCode(),[204,205,304],true)){
-                        $content='';
-                    }else{
+                    $content='';
+                    if(!$request->isMethod('HEAD')&&!in_array($response->getStatusCode(),[204,205,304],true)){
                         $out=[];
                         foreach($response->headers->all() as $name=>$values)foreach($values as $value)$out[]=[$name,$value];
-                        $streamed=true;
-                        $ok=\tensekai_snapshot_stream($response->getStatusCode(),$out,static fn()=>$response->sendContent());
-                        $content='';
-                        if(!$ok)$out=[];
+                        if(!function_exists('tensekai_snapshot_stream_requested')||!\tensekai_snapshot_stream_requested()||
+                            !\tensekai_snapshot_stream_start($response->getStatusCode(),$out)){
+                            // Declared route is required before committing bytes.
+                            // Application already ran: never replay it in Classic.
+                            $streamRejected=true;
+                        }else{
+                            $streamed=true;
+                            try{$response->sendContent();}
+                            catch(\Throwable $e){$ok=false;}
+                        }
                     }
                 }
             } finally {
@@ -120,7 +126,7 @@ final class SnapshotDispatcher
                     if(!$nativeLifecycle)Lifecycle::releaseDatabase($app);
                 }
             }
-            if($streamed&&!$ok){if($nativeShutdown&&\tensekai_snapshot_finalize_shutdown()!==null&&!$nativeLifecycle)Lifecycle::releaseDatabase($app);return [500,[],''];}
+
             if(!$streamed){
                 $content=$response->getContent();
                 if(!is_string($content))$content='';
@@ -130,11 +136,13 @@ final class SnapshotDispatcher
             if($nativeShutdown){
                 $tail=\tensekai_snapshot_finalize_shutdown();
                 if($tail!==null){
-                    if(!$streamed&&!$request->isMethod('HEAD')&&!in_array($response->getStatusCode(),[204,205,304],true))
-                        $content.=$tail;
+                    if($streamed&&$tail!=='')$ok=\tensekai_snapshot_stream_write($tail)&&$ok;
+                    elseif(!$streamRejected&&!$request->isMethod('HEAD')&&!in_array($response->getStatusCode(),[204,205,304],true))$content.=$tail;
                     if(!$nativeLifecycle)Lifecycle::releaseDatabase($app);
                 }
             }
+            if($streamed){\tensekai_snapshot_stream_end($ok);return [$response->getStatusCode(),[],''];}
+            if($streamRejected)return [501,[],'Streaming route is not enabled'];
             // Fourth field is the existing C profiling contract. Laravel does not
             // call the Symfony fixture reset hook; report zero, not a fabricated count.
             return $detail?[$response->getStatusCode(),$out,$content,[$handle,$terminate,0]]:[$response->getStatusCode(),$out,$content];
