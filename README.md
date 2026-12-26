@@ -16,6 +16,16 @@ if (\Tensekai\Adapters\Laravel\Laravel::serve(fn () => require $appRoot.'/bootst
 
 The same source declaration is used for Classic and Isekai. No `warm`, `sandbox` or runtime flags are passed at the application level. A compatible Tensekai gateway qualifies the entrypoint and chooses the mode. In a verified Isekai worker the entrypoint (including Composer autoload) and neutral application bootstrap run before the snapshot is sealed. The worker dispatches subsequent requests through the registered handler, not the front controller. In Classic, Laravel owns its normal request lifecycle.
 
+### Optional neutral initialization
+
+The second argument of `Laravel::serve($factory, $neutralWarmup)` is an
+optional developer-supplied callback receiving the application and its booted
+HTTP kernel. It runs once per world before snapshot registration, never on
+ordinary requests or Classic. Use it only to prepare neutral, immutable
+services. Do not use live user data, sessions, writes, or arbitrary HTTP routes;
+the engine does not automatically replay application traffic to warm it.
+A failure prevents snapshot registration.
+
 ## Compile routes at deploy time
 
 Run `php artisan route:cache` from the staged release directory using the

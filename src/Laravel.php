@@ -18,7 +18,7 @@ final class Laravel
      * One-call front-controller integration. The engine, not the adapter,
      * must qualify the deployment and select the Isekai worker beforehand.
      */
-    public static function serve(callable $factory): bool
+    public static function serve(callable $factory, ?callable $neutralWarmup = null): bool
     {
         if (getenv('TENSEKAI_RUNTIME_MODE', true) !== 'classic'
             && function_exists('tensekai_snapshot_registration')
@@ -33,6 +33,13 @@ final class Laravel
             Facade::setFacadeApplication($app);
             $kernel = Lifecycle::bootstrap($app, Request::create('http://localhost/'));
             Lifecycle::materializeNeutralServices($app);
+            // An application may explicitly prepare neutral, read-only services.
+            // Never replay an observed real request or guess a warmup URL.
+            if ($neutralWarmup !== null) {
+                $neutralWarmup($app, $kernel);
+                $app->forgetScopedInstances();
+                gc_collect_cycles();
+            }
             $nativeLifecycle = function_exists('tensekai_snapshot_cleanup') && (new \ReflectionFunction('tensekai_snapshot_cleanup'))->isInternal();
             if (!\tensekai_snapshot_register(static fn(string $method,string $uri,string $body,array $headers,array $server): array =>
                 SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server,$nativeLifecycle))) {
