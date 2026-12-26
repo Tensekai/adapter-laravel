@@ -41,8 +41,13 @@ final class Laravel
                 gc_collect_cycles();
             }
             $nativeLifecycle = function_exists('tensekai_snapshot_cleanup') && (new \ReflectionFunction('tensekai_snapshot_cleanup'))->isInternal();
-            if (!\tensekai_snapshot_register(static fn(string $method,string $uri,string $body,array $headers,array $server): array =>
-                SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server,$nativeLifecycle))) {
+            $canonical = function_exists('tensekai_snapshot_canonical_metadata')
+                && (new \ReflectionFunction('tensekai_snapshot_canonical_metadata'))->isInternal()
+                && \tensekai_snapshot_canonical_metadata();
+            $handler=static fn(string $method,string $uri,string $body,array $headers,array $server): array =>
+                SnapshotDispatcher::dispatch($app,$kernel,$method,$uri,$body,$headers,$server,$nativeLifecycle,$canonical);
+            $registered=$canonical ? \tensekai_snapshot_register($handler,true) : \tensekai_snapshot_register($handler);
+            if (!$registered) {
                 throw new \RuntimeException('Snapshot registration failed');
             }
             return true;
