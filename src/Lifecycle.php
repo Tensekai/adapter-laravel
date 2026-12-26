@@ -51,6 +51,59 @@ final class Lifecycle
         }
     }
 
+    /**
+     * Prime only stock request/route/response machinery before native capture.
+     * The temporary routing kernel has no application providers, middleware,
+     * events, sessions, database bindings or application controllers.
+     */
+    public static function warmNeutralDispatch(Application $app): void
+    {
+        $router = $app->make('router');
+        if ($router::class === \Illuminate\Routing\Router::class) {
+            // Compile stock route metadata in place without resolving any
+            // action/controller or running middleware.
+            $compile = new \ReflectionMethod(\Illuminate\Routing\Route::class, 'compileRoute');
+            foreach ($router->getRoutes() as $route) {
+                if ($route::class === \Illuminate\Routing\Route::class) $compile->invoke($route);
+            }
+        }
+
+        $facadeState = new \ReflectionProperty(\Illuminate\Support\Facades\Facade::class, 'resolvedInstance');
+        $resolved = $facadeState->getValue();
+        $facadeApp = \Illuminate\Support\Facades\Facade::getFacadeApplication();
+        $warm = null;
+        try {
+            // A stock container/application with no user bootstrap or providers.
+            $warm = new Application();
+            $warm->instance('config', new \Illuminate\Config\Repository([
+                'app' => ['debug' => false, 'env' => 'production', 'timezone' => 'UTC'],
+            ]));
+            \Illuminate\Support\Facades\Facade::clearResolvedInstances();
+            \Illuminate\Support\Facades\Facade::setFacadeApplication($warm);
+            $warm->bootstrapWith([]);
+            $warmRouter = $warm->make('router');
+            $warmRouter->get('/_tensekai_neutral', static fn() => new \Illuminate\Http\JsonResponse(['neutral' => true]));
+            $warmKernel = new \Illuminate\Foundation\Http\Kernel($warm, $warmRouter);
+            $server = [
+                'REQUEST_METHOD'=>'GET', 'REQUEST_URI'=>'/_tensekai_neutral', 'QUERY_STRING'=>'',
+                'SERVER_PROTOCOL'=>'HTTP/1.1', 'SERVER_NAME'=>'localhost', 'SERVER_PORT'=>'80',
+                'HTTP_HOST'=>'localhost', 'REMOTE_ADDR'=>'127.0.0.1', 'HTTP_ACCEPT'=>'application/json',
+            ];
+            for ($i = 0; $i < 64; ++$i) {
+                [$status, , $content] = SnapshotDispatcher::dispatch($warm, $warmKernel,
+                    'GET', '/_tensekai_neutral', '', [['accept', 'application/json']], $server);
+                if ($status !== 200 || $content !== '{"neutral":true}') throw new \RuntimeException('Neutral Laravel dispatch failed');
+            }
+        } finally {
+            Application::setInstance($app);
+            \Illuminate\Support\Facades\Facade::setFacadeApplication($facadeApp);
+            $facadeState->setValue(null, $resolved);
+            unset($warmKernel, $warmRouter, $warm, $content, $status);
+            $app->forgetScopedInstances();
+            gc_collect_cycles();
+        }
+    }
+
     /** Release all materialized PDOs without resolving lazy connections. */
     public static function releaseDatabase(Application $app, array $bootConnections = []): void
     {
