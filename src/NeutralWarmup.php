@@ -150,4 +150,28 @@ final class NeutralWarmup
         }
     }
 
+    /** Compile immutable route structure only; never match/dispatch a real
+     * request or instantiate a controller to discover middleware. */
+    public static function materializeRouteMetadata(Application $app): void
+    {
+        if (!$app->resolved('router')) return;
+        $router=$app->make('router');
+        if ($router::class!==\Illuminate\Routing\Router::class) return;
+        $collection=$router->getRoutes();
+        if ($collection::class!==\Illuminate\Routing\RouteCollection::class) return;
+        $routes=$collection->getRoutes();
+        if (count($routes)>4096) return;
+        $compile=(static function(\Illuminate\Routing\Route $route):void {
+            $route->compileRoute();
+        })->bindTo(null,\Illuminate\Routing\Route::class);
+        \Illuminate\Routing\Route::getValidators();
+        foreach($routes as $route) {
+            if ($route::class!==\Illuminate\Routing\Route::class) continue;
+            $compile($route);
+            // A closure has no controller constructor or custom controller
+            // middleware accessor. Cache only its declared middleware names.
+            if ($route->getAction('uses') instanceof \Closure) $route->gatherMiddleware();
+        }
+    }
+
 }

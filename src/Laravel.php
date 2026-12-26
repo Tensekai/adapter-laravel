@@ -39,7 +39,10 @@ final class Laravel
             Lifecycle::materializeNeutralServices($app);
             // An application may explicitly prepare neutral, read-only services.
             // Never replay an observed real request or guess a warmup URL.
-            if ($neutralWarmup === null) NeutralWarmup::materializeStockServices($app);
+            if ($neutralWarmup === null) {
+                NeutralWarmup::materializeStockServices($app);
+                NeutralWarmup::materializeRouteMetadata($app);
+            }
             if ($neutralWarmup !== null) {
                 $neutralWarmup($app, $kernel);
                 $app->forgetScopedInstances();
