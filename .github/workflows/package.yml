@@ -1,4 +1,4 @@
-name: Laravel adapter compatibility candidate
+name: Laravel adapter compatibility
 on:
   push:
     branches: [main, integration/php-framework-compatibility]
@@ -13,8 +13,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - php: '8.6'
+          - php: '8.2'
             frameworks: '12'
+          - php: '8.3'
+            frameworks: '12 13'
+          - php: '8.4'
+            frameworks: '12 13'
+          - php: '8.5'
+            frameworks: '12 13'
+          - php: '8.6'
+            frameworks: '13'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
