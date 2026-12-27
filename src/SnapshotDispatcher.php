@@ -44,6 +44,7 @@ final class SnapshotDispatcher
             if(($queryString=$server['QUERY_STRING']??'')!=='')parse_str($queryString,$query);
             $form=[];$files=[];
             if($type==='multipart/form-data'){
+                if(!function_exists('request_parse_body')){if($nativeShutdown&&\tensekai_snapshot_finalize_shutdown()!==null&&!$nativeLifecycle)Lifecycle::releaseDatabase($app);return [501,[],'Native multipart parser requires PHP 8.4 or later'];}
                 try {[$form,$files]=request_parse_body();}
                 catch (\RequestParseBodyException) {if($nativeShutdown&&\tensekai_snapshot_finalize_shutdown()!==null&&!$nativeLifecycle)Lifecycle::releaseDatabase($app);return [400,[],''];}
                 // The native parser consumed the multipart input and owns

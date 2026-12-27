@@ -1,30 +1,82 @@
-name: Laravel adapter package
+name: Laravel adapter compatibility candidate
 on:
   push:
+    branches: [main, integration/php-framework-compatibility]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  validate:
+  package:
+    name: "PHP ${{ matrix.php }} / framework ${{ matrix.frameworks }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.1'
+            frameworks: '9 10'
+          - php: '8.2'
+            frameworks: '9 10 11 12'
+          - php: '8.3'
+            frameworks: '9 10 11 12 13'
+          - php: '8.4'
+            frameworks: '9 10 11 12 13'
+          - php: '8.5'
+            frameworks: '9 10 11 12 13'
+          - php: '8.6'
+            frameworks: '9 10 11 12 13'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
         with:
-          php-version: '8.5'
+          php-version: ${{ matrix.php }}
           tools: composer:v2
+          extensions: mbstring, dom, curl, sqlite3, pdo_sqlite, intl
           coverage: none
-      - run: composer validate --strict
-      - run: composer install --no-interaction --no-progress --no-plugins --no-scripts --prefer-dist
-      - run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
-      - run: composer test --no-interaction
-      - name: Compile routes and dispatch through the packaged adapter
+      - name: Candidate manifest and PHP syntax
         run: |
-          set -euo pipefail
-          fixture=$(mktemp -d)
-          trap 'rm -rf -- "$fixture"' EXIT
-          php tests/route-cache.php compile "$fixture"
-          php tests/route-cache.php verify "$fixture"
+          composer validate --strict
+          find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Resolve and test each real framework version independently
+        env:
+          FRAMEWORKS: ${{ matrix.frameworks }}
+        run: |
+          set -uo pipefail
+          mkdir -p results
+          cp composer.json /tmp/tensekai-adapter-composer.json
+          failed=0
+          for version in $FRAMEWORKS; do
+            evidence="$PWD/results/$version"
+            mkdir -p "$evidence"
+            cp /tmp/tensekai-adapter-composer.json composer.json
+            rm -rf vendor composer.lock
+            (
+              set -euo pipefail
+              composer require --no-update --no-interaction "laravel/framework:$version.*"
+              composer update --no-interaction --no-progress --no-plugins --no-scripts --prefer-dist
+              composer check-platform-reqs
+              composer show --locked --format=json > "$evidence/dependencies.json"
+              cp composer.lock "$evidence/composer.lock"
+              composer test --no-interaction
+              fixture=$(mktemp -d)
+              trap 'rm -rf -- "$fixture"' EXIT
+              php tests/route-cache.php compile "$fixture"
+              php tests/route-cache.php verify "$fixture"
+            ) > "$evidence/test.log" 2>&1
+            rc=$?
+            tail -70 "$evidence/test.log"
+            echo "$version $rc" | tee -a results/status.txt
+            if [[ "$rc" != 0 ]]; then failed=1; fi
+          done
+          cp /tmp/tensekai-adapter-composer.json composer.json
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compatibility-php-${{ matrix.php }}
+          path: results/
+          if-no-files-found: warn
