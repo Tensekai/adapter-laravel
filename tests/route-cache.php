@@ -23,6 +23,7 @@ return \Illuminate\Foundation\Application::configure(basePath: dirname(__DIR__))
         ->withRouting(using: static function (): void {
             \Illuminate\Support\Facades\Route::get('/probe/{value}', static fn (string $value) => response($value));
         })
+        ->withExceptions(static function (\Illuminate\Foundation\Configuration\Exceptions $exceptions): void {})
         ->create();
 PHP);
     } else {

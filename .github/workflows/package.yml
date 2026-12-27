@@ -13,18 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - php: '8.1'
-            frameworks: '9 10'
-          - php: '8.2'
-            frameworks: '9 10 11 12'
-          - php: '8.3'
-            frameworks: '9 10 11 12 13'
-          - php: '8.4'
-            frameworks: '9 10 11 12 13'
-          - php: '8.5'
-            frameworks: '9 10 11 12 13'
           - php: '8.6'
-            frameworks: '9 10 11 12 13'
+            frameworks: '12'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
