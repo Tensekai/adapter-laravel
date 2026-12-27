@@ -1,0 +1,135 @@
+name: Automatic upstream Laravel qualification
+on:
+  schedule:
+    - cron: '23,53 * * * *'
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Optional exact stable version for a manual qualification'
+        required: false
+        type: string
+      record:
+        description: 'Record a manually requested version only after the full gate'
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: [integration/upstream-auto-qualification]
+    paths: ['.github/workflows/upstream-qualification.yml','compatibility/upstream-watch.json']
+concurrency:
+  group: upstream-framework-qualification-${{ github.repository }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      found: ${{ steps.plan.outputs.found }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      harness: ${{ steps.plan.outputs.harness }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: adapter
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Tensekai/Tensekai
+          ref: 07b2fee2ff2db734e4e98e221213f208f060bb24
+          path: harness
+          persist-credentials: false
+      - name: Read official release metadata and select the complete eligible matrix
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          mkdir -p results "$RUNNER_TEMP/semver"
+          printf '%s\n' '{"name":"tensekai/framework-version-planner","require":{"composer/semver":"^3.4"}}' > "$RUNNER_TEMP/semver/composer.json"
+          composer --working-dir="$RUNNER_TEMP/semver" install --no-interaction --no-dev --no-plugins --no-scripts --prefer-dist
+          gh api 'repos/Tensekai/Tensekai/contents/packaging/php-release-policy.json?ref=main' --jq '.content' | base64 -d > results/runtime-policy.json
+          cp adapter/compatibility/upstream-watch.json results/watch-state.json
+          args=()
+          if [[ -n "$REQUESTED" ]]; then args+=(--requested "$REQUESTED"); fi
+          python3 harness/scripts/framework-upstream-discover.py laravel results/watch-state.json "${args[@]}" --output results/discovery.json
+          code_hash=$( (cd adapter; git ls-files -z -- src composer.json | xargs -0 sha256sum); (cd harness; git ls-files -z -- scripts/framework-upstream-discover.py scripts/framework-upstream-plan.py scripts/framework-upstream-record.py tests/php-minor-framework-smoke.py tests/framework-series-matched.py tests/framework-version-gate.py .github/workflows/framework-upstream-native.yml | xargs -0 sha256sum) )
+          fingerprint=$(printf '%s\n' "$code_hash" | sha256sum | cut -d' ' -f1)
+          harness=$(git -C harness rev-parse HEAD)
+          python3 harness/scripts/framework-upstream-plan.py results/discovery.json results/watch-state.json results/runtime-policy.json "$RUNNER_TEMP/semver/vendor/autoload.php" results/plan.json "$fingerprint" "$harness"
+          echo "found=$(jq -r .found results/plan.json)" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c .matrix results/plan.json)" >> "$GITHUB_OUTPUT"
+          echo "harness=$harness" >> "$GITHUB_OUTPUT"
+          jq -r '"Pending qualification: "+(.found|tostring)+"; blocked candidates: "+(.blocked|length|tostring)' results/plan.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: framework-upstream-plan
+          path: results
+          if-no-files-found: warn
+  qualify:
+    needs: discover
+    if: needs.discover.outputs.found == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    uses: Tensekai/Tensekai/.github/workflows/framework-upstream-native.yml@07b2fee2ff2db734e4e98e221213f208f060bb24
+    with:
+      framework: ${{ matrix.framework }}
+      series: ${{ matrix.series }}
+      baseline: ${{ matrix.baseline }}
+      candidate: ${{ matrix.candidate }}
+      php_version: ${{ matrix.php_version }}
+      runtime_tag: ${{ matrix.runtime_tag }}
+      adapter_sha: ${{ github.sha }}
+      harness_sha: ${{ needs.discover.outputs.harness }}
+      source_reference: ${{ matrix.source_reference }}
+      dist_reference: ${{ matrix.dist_reference }}
+      new_series: ${{ matrix.new_series }}
+  record:
+    needs: [discover, qualify]
+    if: always() && github.ref == 'refs/heads/main' && needs.discover.result == 'success' && needs.discover.outputs.found == 'true' && (needs.qualify.result == 'success' || needs.qualify.result == 'failure') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.record))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: adapter
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@v4
+        with:
+          repository: Tensekai/Tensekai
+          ref: ${{ needs.discover.outputs.harness }}
+          path: harness
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: framework-upstream-plan
+          path: plan
+      - uses: actions/download-artifact@v4
+        if: needs.qualify.result == 'success'
+        with:
+          pattern: framework-upstream-laravel-*
+          path: artifacts
+      - name: Record only the complete exact result, lease main, no dependency execution
+        env:
+          RESULT: ${{ needs.qualify.result }}
+        run: |
+          set -euo pipefail
+          git -C adapter fetch origin main
+          test "$(git -C adapter rev-parse origin/main)" = "$GITHUB_SHA"
+          mkdir -p artifacts
+          python3 harness/scripts/framework-upstream-record.py plan/plan.json adapter/compatibility/upstream-watch.json adapter/composer.json adapter/README.md artifacts "$GITHUB_SHA" "https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$RESULT"
+          git -C adapter config user.name 'tensekai-qualification[bot]'
+          git -C adapter config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C adapter add compatibility/upstream-watch.json composer.json README.md
+          git -C adapter commit -m "Record exact upstream laravel qualification: $RESULT [skip ci]"
+          git -C adapter push origin HEAD:main
