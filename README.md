@@ -39,7 +39,33 @@ services. Do not use live user data, sessions, writes, or arbitrary HTTP routes;
 the engine does not automatically replay application traffic to warm it.
 A failure prevents snapshot registration.
 
-## Optional framework route cache (not a Tensekai default)
+## Route cache and the hot Isekai router
+
+No extra routing integration is required for `Laravel::serve()`. Isekai
+keeps Laravel's booted application and normal in-memory route collection
+warm within each world. The usual routes, middleware, and parameters still
+run through Laravel's HTTP kernel. Do not add `php artisan route:cache` just
+for Isekai: Laravel's compiled closure routes can involve deserialization
+during each ordinary dispatch, which is unnecessary for a warm router.
+
+The default recommendation for a new Isekai deployment is the standard
+in-memory Laravel router. If you have already generated a route cache and
+want to use the warm-router configuration, run `php artisan route:clear`
+in the **staged** release directory before qualifying/activating the new
+generation. Do not alter files in a live generation. Tensekai does not
+silently remove application-managed caches. Other Laravel deployment caches
+and Classic are unaffected; measure your own app, especially controller-based
+routes. The optional neutral initializer above is not required for correct
+operation.
+
+In the identical qualified K128/Kage+ package on a four-shared-CPU runner,
+Laravel 13.46 produced [28,663 versus 17,450 RPS](https://github.com/Tensekai/Tensekai/actions/runs/52208609841)
+with the ordinary hot versus compiled route collection, respectively; both
+had four repetitions and zero errors using the same validated workload and
+explicit neutral fixture initializer. This is a configuration comparison,
+not a universal guarantee of application throughput.
+
+### Optional compiled route cache
 
 If your application already uses Laravel's supported route cache, run `php artisan route:cache` from the staged release directory using the
 deployment environment before qualifying or activating the new generation.
