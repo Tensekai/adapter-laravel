@@ -13,17 +13,17 @@ The PHP 8.5 matched comparison resolved Laravel 12.78.0 and 13.49.0. Laravel 12 
 
 These are tested series and exact resolved dependency locks, not a claim that every historical patch is safe. PHP security maintenance and framework support windows are separate from technical compatibility. PHP 8.1 is upstream EOL. Do not use an EOL runtime for an internet-facing deployment. Composer's PHP and framework constraints are installation constraints, not a substitute for the tested combinations.
 
-Evidence: [PHP 8.1–8.4 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52128117502), [PHP 8.5 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52120289997), [PHP 8.6 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52124446507), [consolidated core gate](https://github.com/Tensekai/Tensekai/actions/runs/52128318792), [same-runner series comparison](https://github.com/Tensekai/Tensekai/actions/runs/52124669013). See the [qualification report](https://github.com/Tensekai/Tensekai/blob/main/docs/manual/php-qualification-checkpoint.md). Version v0.3.0 is available on [Packagist](https://packagist.org/packages/tensekai/adapter-laravel).
+Evidence: [PHP 8.1–8.4 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52128117502), [PHP 8.5 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52120289997), [PHP 8.6 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52124446507), [consolidated core gate](https://github.com/Tensekai/Tensekai/actions/runs/52128318792), [same-runner series comparison](https://github.com/Tensekai/Tensekai/actions/runs/52124669013). See the [qualification report](https://github.com/Tensekai/Tensekai/blob/main/docs/manual/php-qualification-checkpoint.md). Version v0.3.1 is the maintenance lifecycle correction; see [Packagist](https://packagist.org/packages/tensekai/adapter-laravel).
 
 ## Application setup
 
 Install the public stable package:
 
 ~~~sh
-composer require tensekai/adapter-laravel:0.3.0
+composer require tensekai/adapter-laravel:^0.3.1
 ~~~
 
-Start in Classic with `isekai=false` in the private application root's case-sensitive `Madosho`. To try Isekai with the following qualified **Laravel 13 fresh project** recipe, replace the entire normal `public/index.php` after backing it up, then set `isekai=true` and validate your own application. Do not insert a fragment after arbitrary earlier startup statements: the native inspector only admits a restricted registration prefix.
+Start in Classic with `isekai=false` in the private application root's case-sensitive `Madosho`. To try Isekai with the following qualified **Laravel 12 and 13 fresh project** recipe, replace the entire normal `public/index.php` after backing it up, then set `isekai=true` and validate your own application. Do not insert a fragment after arbitrary earlier startup statements: the native inspector only admits a restricted registration prefix.
 
 ~~~php
 <?php
@@ -40,7 +40,18 @@ $factory()->handleRequest(\Illuminate\Http\Request::capture());
 
 [Fresh Laravel 13 CI](https://github.com/Tensekai/Tensekai/actions/runs/52313025660/job/161788114384) created the standard Composer project, installed the exact v0.3.0 adapter, used the signed PHP 8.5.14 release and verified repeated requests with distinct synthetic identities, normal Laravel maintenance mode, Classic fallback and the real `TENSEKAI_CORE_DEFAULT_ACTIVE source=registered-snapshot` marker. This covers the tested application and ordinary maintenance mode, not every customization or prerendered maintenance response.
 
-**Laravel 12 fresh project:** [initial test](https://github.com/Tensekai/Tensekai/actions/runs/52313025660/job/161788114628) and [diagnostic reproduction](https://github.com/Tensekai/Tensekai/actions/runs/52314368432) reached genuine Isekai admission but stalled on the third request in this stock-project path. The earlier qualified fixtures remain valid for those exact configurations; do not assume the stock Laravel 12 installation is qualified for warm execution. Use Classic for this path until resolved.
+**Laravel 12 maintenance lifecycle correction (v0.3.1):** The stock file-backed maintenance manager is prepared as neutral state before snapshot capture on Laravel 12; the per-request maintenance check remains intact, including live entry into and exit from maintenance mode. [Exact candidate fresh-project CI](https://github.com/Tensekai/Tensekai/actions/runs/52328504128) tested stock Laravel 12 and 13 on the signed PHP 8.5.14 runtime with no extra application callback, 65 synthetic identity requests in each mode, 65 maintenance requests per mode, and live maintenance changes while Isekai was active. [Composer/PHP matrix](https://github.com/Tensekai/adapter-laravel/actions/runs/52328972513) passed all five jobs.
+
+[Matched performance gate](https://github.com/Tensekai/Tensekai/actions/runs/52329385400): identical v0.3.0 runtime, same runner per pair, five counterbalanced repetitions, response-validated NoSQL and PostgreSQL at +5 ms. Median RPS changes relative to the published v0.3.0 adapter:
+
+| Framework / mode | NoSQL | PostgreSQL |
+|---|---:|---:|
+| Laravel 12 Classic | +1.62% | +0.70% |
+| Laravel 12 Isekai | -0.83% | -0.69% |
+| Laravel 13 Classic | -0.36% | +0.42% |
+| Laravel 13 Isekai | +0.91% | +0.07% |
+
+All eight matched paths satisfied the ≥99% RPS and ≤110% p99 gates with validated responses. The fix does not cache maintenance status or disable any isolation or cleanup checks. The original v0.3.0 benchmark tables below retain their exact historical source reference.
 
 No request is replayed after native dispatch. An HTTP 200 alone is not an admission signal; inspect the actual serving worker and verify distinct identities and application behavior. Do not pass internal flags to force admission.
 
@@ -184,4 +195,4 @@ isekai = true
 streaming_routes = ["/events", "/reports/download"]
 ~~~
 
-Classic streaming requires no declaration. Static file serving bypasses PHP. Do not use a request header to force streaming. See the [Tensekai manual](https://github.com/Tensekai/Tensekai/tree/main/docs/manual). No automated replay of user requests for warmup; the exact published adapter v0.3.0 retains its qualified source. MIT attribution retained.
+Classic streaming requires no declaration. Static file serving bypasses PHP. Do not use a request header to force streaming. See the [Tensekai manual](https://github.com/Tensekai/Tensekai/tree/main/docs/manual). No automated replay of user requests for warmup; the original v0.3.0 benchmark provenance remains unchanged by the v0.3.1 maintenance correction. MIT attribution retained.
