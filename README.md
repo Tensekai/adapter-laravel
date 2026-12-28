@@ -33,7 +33,7 @@ The same source declaration is used for Classic and Isekai. No `warm`, `sandbox`
 
 The second argument of `Laravel::serve($factory, $neutralWarmup)` is an
 optional developer-supplied callback receiving the application and its booted
-HTTP kernel. It runs once per world before snapshot registration, never on
+HTTP kernel. It runs once per Isekai before snapshot registration, never on
 ordinary requests or Classic. Use it only to prepare neutral, immutable
 services. Do not use live user data, sessions, writes, or arbitrary HTTP routes;
 the engine does not automatically replay application traffic to warm it.
@@ -43,7 +43,7 @@ A failure prevents snapshot registration.
 
 No extra routing integration is required for `Laravel::serve()`. Isekai
 keeps Laravel's booted application and normal in-memory route collection
-warm within each world. The usual routes, middleware, and parameters still
+warm within each Isekai. The usual routes, middleware, and parameters still
 run through Laravel's HTTP kernel. Do not add `php artisan route:cache` just
 for Isekai: Laravel's compiled closure routes can involve deserialization
 during each ordinary dispatch, which is unnecessary for a warm router.
