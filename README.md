@@ -113,6 +113,63 @@ This is an exact candidate measurement, not a throughput guarantee or universal 
 
 Historical [verified results and limitations](benchmarks/results/2026-12-21.md).
 
+## Matched comparisons with other servers
+
+These are the exact published successful requests per second from the final matched matrix, not estimates or results from the paired Classic/Isekai table above. PHP 8.5.14, C64, four counterbalanced repetitions, two server CPUs, separate load and database CPUs. Compare each row only within its actual job. Additional database latency is imposed by the fixture. Green = highest of the listed arms; red = lower; ⚠ = comparator errors reported in the artifact; dash = not measured.
+
+### Classic
+
+| Framework | Workload | DB delay | Tensekai | Nginx/FPM | Apache/FPM | FrankenPHP Classic |
+|---|---|---|---:|---:|---:|---:|
+| Laravel | No SQL | — | 🟢 362 | 355 | 342 | 307 |
+| Laravel | mysql Read | 5 ms | 🟢 159 | 98 | 95 | 99 |
+| Laravel | mysql Search | 5 ms | 🟢 160 | 96 | 98 | 97 |
+| Laravel | mysql CRUD | 5 ms | 🟢 59 | 48 | 48 ⚠ | 48 |
+| Laravel | postgres Read | 5 ms | 🟢 98 | 65 | 64 | 64 |
+| Laravel | postgres Search | 5 ms | 🟢 98 | 65 | 64 | 63 |
+| Laravel | postgres CRUD | 5 ms | 🟢 40 | 33 | 33 ⚠ | 33 |
+
+### Isekai
+
+| Framework | Workload | DB delay | Tensekai | FrankenPHP Worker | RoadRunner |
+|---|---|---|---:|---:|---:|
+| Laravel | No SQL | — | 🟢 9,767 | 3,454 | — |
+| Laravel | mysql Read | 0.5 ms | 🔴 1,567 | 2,150 | — |
+| Laravel | mysql Search | 0.5 ms | 🔴 2,060 | 2,127 | — |
+| Laravel | mysql CRUD | 0.5 ms | 🟢 1,337 | 566 | — |
+| Laravel | mysql Read | 1 ms | 🟢 1,483 | 1,429 | — |
+| Laravel | mysql Search | 1 ms | 🟢 1,925 | 1,405 | — |
+| Laravel | mysql CRUD | 1 ms | 🟢 1,206 | 306 | — |
+| Laravel | mysql Read | 2 ms | 🟢 1,344 | 842 | — |
+| Laravel | mysql Search | 2 ms | 🟢 1,746 | 830 | — |
+| Laravel | mysql CRUD | 2 ms | 🟢 1,088 | 177 | — |
+| Laravel | mysql Read | 5 ms | 🟢 1,427 | 366 | — |
+| Laravel | mysql Search | 5 ms | 🟢 1,774 | 365 | — |
+| Laravel | mysql CRUD | 5 ms | 🟢 849 | 75 | — |
+| Laravel | postgres Read | 0.5 ms | 🟢 1,826 | 1,586 | — |
+| Laravel | postgres Search | 0.5 ms | 🟢 2,307 | 1,497 | — |
+| Laravel | postgres CRUD | 0.5 ms | 🟢 1,413 | 448 | — |
+| Laravel | postgres Read | 1 ms | 🟢 1,266 | 1,016 | — |
+| Laravel | postgres Search | 1 ms | 🟢 1,657 | 982 | — |
+| Laravel | postgres CRUD | 1 ms | 🟢 863 | 159 | — |
+| Laravel | postgres Read | 2 ms | 🟢 1,037 | 565 | — |
+| Laravel | postgres Search | 2 ms | 🟢 1,348 | 554 | — |
+| Laravel | postgres CRUD | 2 ms | 🟢 867 | 130 | — |
+| Laravel | postgres Read | 5 ms | 🟢 1,484 | 249 | — |
+| Laravel | postgres Search | 5 ms | 🟢 1,567 | 248 | — |
+| Laravel | postgres CRUD | 5 ms | 🟢 671 | 55 | — |
+| Laravel (RoadRunner comparison) | No SQL | — | 🟢 16,481 | 5,079 | 2,605 |
+| Laravel (RoadRunner comparison) | mysql Read | 5 ms | 🟢 1,590 | 365 | 356 |
+| Laravel (RoadRunner comparison) | mysql Search | 5 ms | 🟢 1,888 | 362 | 354 |
+| Laravel (RoadRunner comparison) | mysql CRUD | 5 ms | 🟢 874 | 76 | 75 |
+| Laravel (RoadRunner comparison) | postgres Read | 5 ms | 🟢 1,255 | 238 | 230 |
+| Laravel (RoadRunner comparison) | postgres Search | 5 ms | 🟢 1,430 | 235 | 228 |
+| Laravel (RoadRunner comparison) | postgres CRUD | 5 ms | 🟢 641 | 54 | 53 |
+
+[Primary matched CI](https://github.com/Tensekai/Tensekai/actions/runs/52237442682) · [Exact raw evidence and methodology](https://github.com/Tensekai/Tensekai/blob/main/docs/benchmark-evidence/2026-12-28/FINAL-MATCHED.md).
+
+The RoadRunner comparison rows come from [five additional matched jobs](https://github.com/Tensekai/Tensekai/actions/runs/52241407212), not a different Laravel version. The primary 0.5 ms MySQL read and search losses remain visible.
+
 ## Verification boundary
 
 The [v0.3.0-rc.1 unified engine](https://github.com/Tensekai/Tensekai/releases/tag/v0.3.0-rc.1) qualified this package's registered Laravel path at the exact pinned source. [Actual package lifecycle CI](https://github.com/Tensekai/Tensekai/actions/runs/51961190056) covers native sessions and shutdown callbacks, declared streaming, and mixed applications; separate native upload and dual database pool checks cover the checkpoint. These tests do not certify every middleware, session driver, PHP extension or Octane-specific combination. An admitted application never replays a request in Classic after dispatch.
