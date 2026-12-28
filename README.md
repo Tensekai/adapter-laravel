@@ -19,7 +19,7 @@ Evidence: [PHP 8.1–8.4 PGO](https://github.com/Tensekai/Tensekai/actions/runs/
 
 1. Install the public stable package: `composer require tensekai/adapter-laravel:^0.3`. See the compatibility matrix above and test your application.
 2. Add `isekai=true` to the **application's** `Madosho`, in the configured Laravel root (normally the directory containing `composer.json` and `bootstrap/app.php`). Do not put it in the public document root. The package does not create or bundle a Madosho.
-3. After Composer autoload in the configured front controller, and before Laravel's normal request-handling code, add:
+3. The following declaration illustrates the adapter call, **not a complete standard Laravel front controller**. Stock Laravel 12/13 performs startup and maintenance handling before Composer autoload; inserting this line there can leave the application in Classic. Complete recipes are being validated against fresh projects. Keep Classic until the registered-snapshot activation marker has been confirmed.
 
 ~~~php
 if (\Tensekai\Adapters\Laravel\Laravel::serve(fn () => require $appRoot.'/bootstrap/app.php')) return;
@@ -27,7 +27,7 @@ if (\Tensekai\Adapters\Laravel\Laravel::serve(fn () => require $appRoot.'/bootst
 
 `$appRoot` is the Laravel root, not the webroot or working directory. For the usual `public/index.php` layout, replace it with `dirname(__DIR__)`. A front controller in another directory uses the actual configured application path. Keep the regular Laravel entrypoint below this line for Classic.
 
-The same source declaration is used for Classic and Isekai. No `warm`, `sandbox` or runtime flags are passed at the application level. A compatible Tensekai gateway qualifies the entrypoint and chooses the mode. In a verified Isekai worker the entrypoint (including Composer autoload) and neutral application bootstrap run before the snapshot is sealed. The worker dispatches subsequent requests through the registered handler, not the front controller. In Classic, Laravel owns its normal request lifecycle.
+For an eligible front controller, the same source declaration is used for Classic and Isekai. No `warm`, `sandbox` or runtime flags are passed at the application level. A compatible Tensekai gateway qualifies the entrypoint and chooses the mode. In a verified Isekai worker the entrypoint (including Composer autoload) and neutral application bootstrap run before the snapshot is sealed. The worker dispatches subsequent requests through the registered handler, not the front controller. In Classic, Laravel owns its normal request lifecycle.
 
 ### Optional neutral initialization
 
@@ -79,21 +79,9 @@ cached route handlers available through Composer autoload or application
 bootstrap because Laravel skips the original route registration files when
 loading the cache.
 
-## Optional Octane worker
+## Optional Octane integration (not qualified for v0.3.0)
 
-For applications that rely on Octane's lifecycle, install the pinned
-`laravel/octane:2.28.0` package and register its provider normally. Use
-the following **instead of** `Laravel::serve` in the front controller:
-
-~~~php
-if (\Tensekai\Adapters\Laravel\Octane::serve($appRoot)) return;
-~~~
-
-The adapter uses Octane's upstream Worker and sandbox with the same native
-K128 isolation, database release and retirement checks. No separate Octane
-HTTP server or FrankenPHP worker is used. Classic retains the ordinary
-Laravel entrypoint. Only supported buffered, stateless requests are qualified;
-a failed native operation is never replayed. The combined release still requires its package-level HTTP, SQL and drain gates.
+The source contains an experimental Octane integration. The registered-snapshot entrypoint inspector currently qualifies Laravel::serve, not Octane::serve. Do not substitute Octane::serve for the standard official recipe or treat competitor Octane benchmarks as qualification of this integration. Use Classic or an explicitly verified Laravel entrypoint until an exact published-package test proves admission.
 
 ## Exact Classic vs Isekai benchmark
 
@@ -168,7 +156,7 @@ These are the exact published successful requests per second from the final matc
 
 [Primary matched CI](https://github.com/Tensekai/Tensekai/actions/runs/52237442682) · [Exact raw evidence and methodology](https://github.com/Tensekai/Tensekai/blob/main/docs/benchmark-evidence/2026-12-28/FINAL-MATCHED.md).
 
-The RoadRunner comparison rows come from [five additional matched jobs](https://github.com/Tensekai/Tensekai/actions/runs/52241407212), not a different Laravel version. The primary 0.5 ms MySQL read and search losses remain visible.
+The seven RoadRunner rows come from three of [five supplemental jobs](https://github.com/Tensekai/Tensekai/actions/runs/52241407212), not a different Laravel version. The other two jobs examine Cairo database reset; see the [complete supplemental evidence](https://github.com/Tensekai/Tensekai/blob/main/docs/benchmark-evidence/2026-12-28/SUPPLEMENTAL.md). The primary 0.5 ms MySQL read and search losses remain visible.
 
 ## Verification boundary
 
