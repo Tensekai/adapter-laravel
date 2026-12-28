@@ -13,11 +13,11 @@ The PHP 8.5 matched comparison resolved Laravel 12.78.0 and 13.49.0. Laravel 12 
 
 These are tested series and exact resolved dependency locks, not a claim that every historical patch is safe. PHP security maintenance and framework support windows are separate from technical compatibility. PHP 8.1 is upstream EOL. Do not use an EOL runtime for an internet-facing deployment. Composer's PHP and framework constraints are installation constraints, not a substitute for the tested combinations.
 
-Evidence: [PHP 8.1–8.4 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52128117502), [PHP 8.5 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52120289997), [PHP 8.6 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52124446507), [consolidated core gate](https://github.com/Tensekai/Tensekai/actions/runs/52128318792), [same-runner series comparison](https://github.com/Tensekai/Tensekai/actions/runs/52124669013). See the [qualification report](https://github.com/Tensekai/Tensekai/blob/main/docs/manual/php-qualification-checkpoint.md). Stable package publication remains a separate milestone.
+Evidence: [PHP 8.1–8.4 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52128117502), [PHP 8.5 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52120289997), [PHP 8.6 PGO](https://github.com/Tensekai/Tensekai/actions/runs/52124446507), [consolidated core gate](https://github.com/Tensekai/Tensekai/actions/runs/52128318792), [same-runner series comparison](https://github.com/Tensekai/Tensekai/actions/runs/52124669013). See the [qualification report](https://github.com/Tensekai/Tensekai/blob/main/docs/manual/php-qualification-checkpoint.md). Version v0.3.0 is available on [Packagist](https://packagist.org/packages/tensekai/adapter-laravel).
 
 ## Application setup
 
-1. Install `tensekai/adapter-laravel` through Composer using the approved package version from this repository. Stable package publication and broader version qualification are separate milestones.
+1. Install the public stable package: `composer require tensekai/adapter-laravel:^0.3`. See the compatibility matrix above and test your application.
 2. Add `isekai=true` to the **application's** `Madosho`, in the configured Laravel root (normally the directory containing `composer.json` and `bootstrap/app.php`). Do not put it in the public document root. The package does not create or bundle a Madosho.
 3. After Composer autoload in the configured front controller, and before Laravel's normal request-handling code, add:
 
@@ -109,7 +109,7 @@ On frozen Tensekai core `94bfb2e3c7aabfb1c1f5734f1cc2419aa1bdbd44`, this exact a
 | postgres Search +5 ms | 93 | 🟢 1,473 | 15.87× | 80.1 | 505.7 | 710.16 | 53.42 |
 | postgres CRUD +5 ms | 40 | 🟢 649 | 16.14× | 80.3 | 506.5 | 1607.83 | 111.83 |
 
-This is an exact candidate measurement, not a throughput guarantee or universal security certification. Public stable release and registry publication are separate milestones.
+This is an exact candidate measurement, not a throughput guarantee or universal security certification. The adapter is published on Packagist; this benchmark does not claim universal application compatibility.
 
 Historical [verified results and limitations](benchmarks/results/2026-12-21.md).
 
@@ -181,4 +181,4 @@ isekai = true
 streaming_routes = ["/events", "/reports/download"]
 ~~~
 
-Classic streaming requires no declaration. Static file serving bypasses PHP. Do not use a request header to force streaming. See the [Tensekai manual](https://github.com/Tensekai/Tensekai/tree/main/docs/manual). No automated replay of user requests for warmup; no claim of a stable Packagist release yet. MIT attribution retained.
+Classic streaming requires no declaration. Static file serving bypasses PHP. Do not use a request header to force streaming. See the [Tensekai manual](https://github.com/Tensekai/Tensekai/tree/main/docs/manual). No automated replay of user requests for warmup; the exact published adapter v0.3.0 retains its qualified source. MIT attribution retained.
