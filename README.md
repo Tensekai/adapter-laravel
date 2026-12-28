@@ -95,9 +95,23 @@ HTTP server or FrankenPHP worker is used. Classic retains the ordinary
 Laravel entrypoint. Only supported buffered, stateless requests are qualified;
 a failed native operation is never replayed. The combined release still requires its package-level HTTP, SQL and drain gates.
 
-## Benchmark evidence
+## Exact Classic vs Isekai benchmark
 
-See [verified results and limitations](benchmarks/results/2026-12-21.md).
+On frozen Tensekai core `94bfb2e3c7aabfb1c1f5734f1cc2419aa1bdbd44`, this exact adapter source `bd54f444561ccb7707043dd598c3ba52ebffa2b8` was measured on GitHub Actions using PHP 8.5.14, two dedicated server CPUs, separate loader/database CPUs, C64 and four repetitions on each matched runner. Every response was checked; zero errors across these adapter measurements. SQL rows use +5 ms added database latency. Classic uses the ordinary request lifecycle; Isekai uses the eligible registered adapter. NoSQL = no database access. Compare within each row, not across runner instances. [Exact CI](https://github.com/Tensekai/Tensekai/actions/runs/52237442682) · [Full metrics and methodology](https://github.com/Tensekai/Tensekai/blob/main/docs/benchmark-evidence/2026-12-28/FINAL-MATCHED.md). Numeric RPS are validated successful responses, PSS in MiB.
+
+| Workload | Classic RPS | Isekai RPS | Isekai / Classic | Classic PSS | Isekai PSS | Classic p99 (ms) | Isekai p99 (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| mysql Read +5 ms | 146 | 🟢 1,088 | 7.44× | 79.3 | 492.4 | 480.72 | 70.31 |
+| mysql Search +5 ms | 148 | 🟢 1,457 | 9.83× | 79.8 | 497.2 | 461.86 | 54.81 |
+| mysql CRUD +5 ms | 57 | 🟢 800 | 14.12× | 80.1 | 499.9 | 1143.18 | 108.03 |
+| No SQL | 405 | 🟢 8,046 | 19.84× | 75.0 | 467.0 | 180.03 | 9.93 |
+| postgres Read +5 ms | 92 | 🟢 1,346 | 14.69× | 79.8 | 503.9 | 718.73 | 59.09 |
+| postgres Search +5 ms | 93 | 🟢 1,473 | 15.87× | 80.1 | 505.7 | 710.16 | 53.42 |
+| postgres CRUD +5 ms | 40 | 🟢 649 | 16.14× | 80.3 | 506.5 | 1607.83 | 111.83 |
+
+This is an exact candidate measurement, not a throughput guarantee or universal security certification. Public stable release and registry publication are separate milestones.
+
+Historical [verified results and limitations](benchmarks/results/2026-12-21.md).
 
 ## Verification boundary
 
