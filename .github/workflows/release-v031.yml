@@ -1,0 +1,37 @@
+name: Publish qualified Laravel maintenance correction v0.3.1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v031.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm exact qualified code and create distinct release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          target=bda84f42166b4e8ebc7691b230b673f68933c9b7
+          candidate=38c38721f6cb5007c782030a2b2df5fb57afc08c
+          git diff --exit-code "$candidate" "$target" -- src composer.json
+          git merge-base --is-ancestor "$target" HEAD
+          gh api repos/Tensekai/adapter-laravel/actions/runs/52328972513 | jq -e --arg sha "$candidate" '.conclusion=="success" and .head_sha==$sha'
+          for run in 52328504128 52329385400; do gh api "repos/Tensekai/Tensekai/actions/runs/$run" | jq -e '.conclusion=="success"'; done
+          if gh release view v0.3.1 >/dev/null 2>&1; then
+            test "$(git rev-parse 'v0.3.1^{commit}')" = "$target"
+            exit 0
+          fi
+          if git rev-parse --verify 'v0.3.1^{commit}' >/dev/null 2>&1; then test "$(git rev-parse 'v0.3.1^{commit}')" = "$target"; fi
+          gh release create v0.3.1 --target "$target" --title 'Laravel Maseki v0.3.1' --notes 'Maintenance lifecycle correction for Laravel 12; prepares the stock file-backed manager before snapshot capture and preserves every live maintenance check. Fresh Laravel 12 and 13 and live maintenance transitions passed, all PHP package compatibility jobs passed, and all eight matched NoSQL/PostgreSQL Classic/Isekai performance paths passed. Requires the qualified Tensekai v0.3.0 runtime. Evidence: https://github.com/Tensekai/Tensekai/actions/runs/52328504128 and https://github.com/Tensekai/Tensekai/actions/runs/52329385400.'
+          gh release view v0.3.1 --json tagName,isDraft,url
