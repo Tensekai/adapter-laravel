@@ -17,17 +17,32 @@ Evidence: [PHP 8.1–8.4 PGO](https://github.com/Tensekai/Tensekai/actions/runs/
 
 ## Application setup
 
-1. Install the public stable package: `composer require tensekai/adapter-laravel:^0.3`. See the compatibility matrix above and test your application.
-2. Add `isekai=true` to the **application's** `Madosho`, in the configured Laravel root (normally the directory containing `composer.json` and `bootstrap/app.php`). Do not put it in the public document root. The package does not create or bundle a Madosho.
-3. The following declaration illustrates the adapter call, **not a complete standard Laravel front controller**. Stock Laravel 12/13 performs startup and maintenance handling before Composer autoload; inserting this line there can leave the application in Classic. Complete recipes are being validated against fresh projects. Keep Classic until the registered-snapshot activation marker has been confirmed.
+Install the public stable package:
 
-~~~php
-if (\Tensekai\Adapters\Laravel\Laravel::serve(fn () => require $appRoot.'/bootstrap/app.php')) return;
+~~~sh
+composer require tensekai/adapter-laravel:0.3.0
 ~~~
 
-`$appRoot` is the Laravel root, not the webroot or working directory. For the usual `public/index.php` layout, replace it with `dirname(__DIR__)`. A front controller in another directory uses the actual configured application path. Keep the regular Laravel entrypoint below this line for Classic.
+Start in Classic with `isekai=false` in the private application root's case-sensitive `Madosho`. To try Isekai with the following qualified **Laravel 13 fresh project** recipe, replace the entire normal `public/index.php` after backing it up, then set `isekai=true` and validate your own application. Do not insert a fragment after arbitrary earlier startup statements: the native inspector only admits a restricted registration prefix.
 
-For an eligible front controller, the same source declaration is used for Classic and Isekai. No `warm`, `sandbox` or runtime flags are passed at the application level. A compatible Tensekai gateway qualifies the entrypoint and chooses the mode. In a verified Isekai worker the entrypoint (including Composer autoload) and neutral application bootstrap run before the snapshot is sealed. The worker dispatches subsequent requests through the registered handler, not the front controller. In Classic, Laravel owns its normal request lifecycle.
+~~~php
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__).'/vendor/autoload.php';
+$factory = static fn () => require dirname(__DIR__).'/bootstrap/app.php';
+if (\Tensekai\Adapters\Laravel\Laravel::serve($factory)) return;
+define('LARAVEL_START', microtime(true));
+if (file_exists($maintenance = dirname(__DIR__).'/storage/framework/maintenance.php')) {
+    require $maintenance;
+}
+$factory()->handleRequest(\Illuminate\Http\Request::capture());
+~~~
+
+[Fresh Laravel 13 CI](https://github.com/Tensekai/Tensekai/actions/runs/52313025660/job/161788114384) created the standard Composer project, installed the exact v0.3.0 adapter, used the signed PHP 8.5.14 release and verified repeated requests with distinct synthetic identities, normal Laravel maintenance mode, Classic fallback and the real `TENSEKAI_CORE_DEFAULT_ACTIVE source=registered-snapshot` marker. This covers the tested application and ordinary maintenance mode, not every customization or prerendered maintenance response.
+
+**Laravel 12 fresh project:** [initial test](https://github.com/Tensekai/Tensekai/actions/runs/52313025660/job/161788114628) and [diagnostic reproduction](https://github.com/Tensekai/Tensekai/actions/runs/52314368432) reached genuine Isekai admission but stalled on the third request in this stock-project path. The earlier qualified fixtures remain valid for those exact configurations; do not assume the stock Laravel 12 installation is qualified for warm execution. Use Classic for this path until resolved.
+
+No request is replayed after native dispatch. An HTTP 200 alone is not an admission signal; inspect the actual serving worker and verify distinct identities and application behavior. Do not pass internal flags to force admission.
 
 ### Optional neutral initialization
 
