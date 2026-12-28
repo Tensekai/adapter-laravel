@@ -39,6 +39,20 @@ final class Lifecycle
             !(new \ReflectionEnum(\SortDirection::class))->isBacked()) {
             \SortDirection::cases();
         }
+        // Laravel 12's stock file maintenance driver is lazily resolved.
+        // Prepare only the neutral built-in manager/driver before capturing
+        // the world. Do not call active(), cache a status, or skip middleware:
+        // every request must still check the actual maintenance signal.
+        if (version_compare($app->version(), '12.0.0', '>=') &&
+            version_compare($app->version(), '13.0.0', '<') &&
+            $app->make('config')->get('app.maintenance.driver', 'file') === 'file') {
+            $bindings = $app->getBindings();
+            $binding = $bindings[\Illuminate\Contracts\Foundation\MaintenanceMode::class]['concrete'] ?? null;
+            if ($binding instanceof \Closure &&
+                (new \ReflectionFunction($binding))->getClosureScopeClass()?->getName() === \Illuminate\Foundation\Providers\FoundationServiceProvider::class) {
+                $app->maintenanceMode();
+            }
+        }
         foreach (['auth', 'view', 'events', 'router'] as $id) {
             if ($app->bound($id)) $app->make($id);
         }
